@@ -26,6 +26,10 @@ Namespace UI
         Public Shared ReadOnly SnowHover As Color = ColorTranslator.FromHtml("#EDEDED")
         Public Shared ReadOnly MistPressed As Color = ColorTranslator.FromHtml("#DCDCDC")
         Public Shared ReadOnly Overlay As Color = Color.Black
+        ' Sign-in brand panel: an ink gradient with frosted (translucent white) cards on it.
+        Public Shared ReadOnly InkDeep As Color = ColorTranslator.FromHtml("#070707")
+        Public Shared ReadOnly GlassOnInk As Color = Color.FromArgb(16, Color.White)
+        Public Shared ReadOnly GlassBorderOnInk As Color = Color.FromArgb(34, Color.White)
 
         ' ---------------------------------------------------------------- typography (Segoe UI only)
         Public Const FontFamilyName As String = "Segoe UI"
@@ -41,6 +45,8 @@ Namespace UI
         Public Shared ReadOnly Title As New Font(FontFamilySemibold, 18.0F, FontStyle.Regular)
         Public Shared ReadOnly TitleLarge As New Font(FontFamilySemibold, 20.0F, FontStyle.Regular)
         Public Shared ReadOnly Button As New Font(FontFamilySemibold, 9.75F, FontStyle.Regular)
+        ''' <summary>Sign-in screen headline only (the brand panel's hero text); screens and dialogs use the Title fonts.</summary>
+        Public Shared ReadOnly Display As New Font(FontFamilySemibold, 26.0F, FontStyle.Regular)
 
         ''' <summary>Printed documents (receipts, reports): point sizes for paper, same single typeface.</summary>
         Public NotInheritable Class Print

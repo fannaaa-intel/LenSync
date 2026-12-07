@@ -55,6 +55,7 @@ Public Class MainForm
     Public Sub New()
         AutoScaleMode = AutoScaleMode.None
         Text = "LENSYNC"
+        Brand.ApplyIcon(Me)
         BackColor = Theme.Snow
         Font = Theme.Body
         StartPosition = FormStartPosition.CenterScreen

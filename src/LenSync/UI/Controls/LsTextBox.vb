@@ -31,6 +31,7 @@ Namespace UI.Controls
         Private _placeholder As String = ""
         Private _icon As LineIcon?
         Private _isPassword As Boolean
+        Private _soft As Boolean
 
         Public Sub New()
             SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or
@@ -124,6 +125,33 @@ Namespace UI.Controls
             End Set
         End Property
 
+        ''' <summary>
+        ''' Sign-in style: a light gray fill with a faint border that turns white with an ink border on focus,
+        ''' and rounder corners. Default False keeps the standard white field.
+        ''' </summary>
+        Public Property Soft As Boolean
+            Get
+                Return _soft
+            End Get
+            Set(value As Boolean)
+                _soft = value
+                SyncFill()
+                Invalidate()
+            End Set
+        End Property
+
+        Private Function FillColor() As Color
+            If Not Enabled Then Return Theme.Snow
+            Return If(_soft, Theme.Blend(Theme.Snow, Theme.White, _focusT), Theme.White)
+        End Function
+
+        ''' <summary>The inner TextBox and eye paint their own background: keep them on the field's fill.</summary>
+        Private Sub SyncFill()
+            Dim fill = FillColor()
+            If _box.BackColor <> fill Then _box.BackColor = fill
+            If _eye.BackColor <> fill Then _eye.BackColor = fill
+        End Sub
+
         Public Property MaxLength As Integer
             Get
                 Return _box.MaxLength
@@ -202,6 +230,7 @@ Namespace UI.Controls
             _focusTween.Start(Theme.HoverMs,
                 Sub(t)
                     _focusT = from + (target - from) * Easing.OutCubic(t)
+                    If _soft Then SyncFill()
                     Invalidate()
                 End Sub)
         End Sub
@@ -230,8 +259,8 @@ Namespace UI.Controls
         Protected Overrides Sub OnEnabledChanged(e As EventArgs)
             MyBase.OnEnabledChanged(e)
             _box.Enabled = Enabled
-            _box.BackColor = If(Enabled, Theme.White, Theme.Snow)
             _eye.Enabled = Enabled
+            SyncFill()
             Invalidate()
         End Sub
 
@@ -259,11 +288,16 @@ Namespace UI.Controls
             Dim g = e.Graphics
             Gfx.HighQuality(g)
             Dim r As New RectangleF(0.5F, 0.5F, Width - 1.0F, Height - 1.0F)
-            Using path = Gfx.RoundedRect(r, Theme.Dpi(CSng(Theme.RadiusSmall)))
-                Using b As New SolidBrush(If(Enabled, Theme.White, Theme.Snow))
+            Using path = Gfx.RoundedRect(r, Theme.Dpi(CSng(If(_soft, Theme.Radius, Theme.RadiusSmall))))
+                Using b As New SolidBrush(FillColor())
                     g.FillPath(b, path)
                 End Using
-                Dim idle = If(_hover AndAlso Enabled, Theme.Slate, Theme.Silver)
+                Dim idle As Color
+                If _soft Then
+                    idle = If(_hover AndAlso Enabled, Theme.Silver, Theme.Mist)
+                Else
+                    idle = If(_hover AndAlso Enabled, Theme.Slate, Theme.Silver)
+                End If
                 Dim border = If(Enabled, Theme.Blend(idle, Theme.Ink, _focusT), Theme.Mist)
                 Using p As New Pen(border, 1.0F + CSng(Theme.DpiScale * 0.6 * _focusT))
                     g.DrawPath(p, path)
@@ -322,7 +356,7 @@ Namespace UI.Controls
 
             Protected Overrides Sub OnPaint(e As PaintEventArgs)
                 Dim g = e.Graphics
-                g.Clear(If(Enabled, Theme.White, Theme.Snow))
+                g.Clear(BackColor)   ' the owning LsTextBox keeps this on the field's fill
                 Gfx.HighQuality(g)
                 Dim s = Theme.Dpi(18.0F)
                 Gfx.DrawLineIcon(g, If(_revealed, LineIcon.EyeOff, LineIcon.Eye),

@@ -19,7 +19,14 @@
     <Company>Cagayan State University - Aparri</Company>
     <Version>0.1.0</Version>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <ApplicationIcon>Assets\lensync.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The LENSYNC logo and window icon, loaded by UI\Brand.vb. -->
+    <EmbeddedResource Include="Assets\lensync-logo.png" LogicalName="LenSync.Assets.lensync-logo.png" />
+    <EmbeddedResource Include="Assets\lensync.ico" LogicalName="LenSync.Assets.lensync.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <Reference Include="System.Configuration" />

@@ -11,8 +11,11 @@ Imports LenSync.UI.Controls
 Imports LenSync.UI.Dialogs
 
 ''' <summary>
-''' Sign-in screen (full window). Left: ink brand panel with lens rings and viewfinder frame.
-''' Right: the sign-in form. Closes with DialogResult.OK once a user is signed in (and has replaced a temporary password).
+''' Sign-in screen (full window), split in two:
+''' - left: the brand panel (ink gradient with soft light, lens rings and a dot grid; the LENSYNC logo and date,
+'''   a headline, what the system does, and the studio's logo / name / address in a frosted card);
+''' - right: a clean white pane with the sign-in form (Username, Password with show/hide, Forgot password, Log in).
+''' Closes with DialogResult.OK once a user is signed in (and has replaced a temporary password).
 ''' </summary>
 Public Class LoginForm
     Inherits Form
@@ -25,29 +28,32 @@ Public Class LoginForm
     Private ReadOnly _capsHint As New Label()
     Private ReadOnly _txtUser As New LsTextBox()
     Private ReadOnly _txtPass As New LsTextBox()
+    Private ReadOnly _lnkForgot As New LinkLabel()
     Private ReadOnly _notice As New InlineNotice()
-    Private ReadOnly _btnLogIn As New LsButton("Log in", ButtonVariant.Primary)
-    Private ReadOnly _btnForgot As New LsButton("Forgot password?", ButtonVariant.Ghost)
+    Private ReadOnly _btnLogIn As New LsButton(LogInText, ButtonVariant.Primary)
+    Private ReadOnly _lblNoAccount As New Label()
     Private ReadOnly _footer As New Label()
     Private ReadOnly _lockTimer As New Timer() With {.Interval = 500}
     Private ReadOnly _shakeTween As New Tween()
     Private ReadOnly _noticeTween As New Tween()
     Private _noticeSlot As Double
 
-    Private _headingTop As Integer
     Private _subtitleTop As Integer
+    Private _subtitleH As Integer
+    Private _dividerTop As Integer
     Private _lockedUser As String
     Private _lockedUntil As DateTime
     Private _busy As Boolean
 
-    Private Const FormWidth As Integer = 360
-    Private Const Caption As String = "LOG IN"
+    Private Const FormWidth As Integer = 380
     Private Const Heading As String = "Welcome back"
-    Private Const Subtitle As String = "Log in with your LENSYNC account to continue."
+    Private Const Subtitle As String = "Log in to your LENSYNC account to continue."
+    Private Shared ReadOnly LogInText As String = "Log in   " & ChrW(&H2192)
 
     Public Sub New()
         AutoScaleMode = AutoScaleMode.None
         Text = "LENSYNC - Log in"
+        Brand.ApplyIcon(Me)
         BackColor = Theme.White
         Font = Theme.Body
         StartPosition = FormStartPosition.CenterScreen
@@ -62,6 +68,7 @@ Public Class LoginForm
 
     Private Sub BuildLayout()
         _pane.BackColor = Theme.White
+        _pane.AutoScroll = True
         _form.BackColor = Theme.White
         AddHandler _form.Paint, AddressOf PaintFormHeader
         Controls.Add(_pane)
@@ -73,22 +80,39 @@ Public Class LoginForm
         _capsHint.Text = "Caps Lock is on"
         _capsHint.Font = Theme.LabelBold
         _capsHint.ForeColor = Theme.Ink
-        _capsHint.TextAlign = ContentAlignment.MiddleRight
+        _capsHint.TextAlign = ContentAlignment.BottomRight
         _capsHint.Visible = False
 
+        For Each txt In {_txtUser, _txtPass}
+            txt.Soft = True
+        Next
         _txtUser.FieldName = "Username"
         _txtPass.FieldName = "Password"
         _txtUser.Icon = LineIcon.User
-        _txtUser.Placeholder = "Your username"
+        _txtUser.Placeholder = "Enter your username"
         _txtUser.MaxLength = 50
         _txtPass.Icon = LineIcon.Lock
-        _txtPass.Placeholder = "Your password"
+        _txtPass.Placeholder = "Enter your password"
         _txtPass.IsPassword = True
         _txtPass.MaxLength = Passwords.MaxLength
 
-        _btnLogIn.Height = Theme.Dpi(44)
-        _btnForgot.Height = Theme.Dpi(38)
+        _lnkForgot.Text = "Forgot password?"
+        _lnkForgot.Font = Theme.LabelBold
+        _lnkForgot.AutoSize = True
+        _lnkForgot.LinkColor = Theme.Ink
+        _lnkForgot.ActiveLinkColor = Theme.Charcoal
+        _lnkForgot.VisitedLinkColor = Theme.Ink
+        _lnkForgot.DisabledLinkColor = Theme.Silver
+        _lnkForgot.LinkBehavior = LinkBehavior.HoverUnderline
+
+        _btnLogIn.Height = Theme.Dpi(48)
         AcceptButton = _btnLogIn
+
+        ' LENSYNC has no self sign-up: the administrator creates accounts in Settings.
+        _lblNoAccount.Text = "No account yet? Ask your studio administrator."
+        _lblNoAccount.Font = Theme.Hint
+        _lblNoAccount.ForeColor = Theme.Slate
+        _lblNoAccount.TextAlign = ContentAlignment.MiddleCenter
 
         _footer.Text = "LENSYNC  ·  Billing and Payment System  ·  Cagayan State University - Aparri"
         _footer.Font = Theme.Hint
@@ -97,14 +121,14 @@ Public Class LoginForm
         _footer.AutoEllipsis = True
         _pane.Controls.Add(_footer)
 
-        _form.Controls.AddRange({_lblUser, _capsHint, _txtUser, _lblPass, _txtPass, _notice, _btnLogIn, _btnForgot})
+        _form.Controls.AddRange({_lblUser, _capsHint, _txtUser, _lblPass, _txtPass, _lnkForgot, _notice, _btnLogIn, _lblNoAccount})
         _txtUser.TabIndex = 0
         _txtPass.TabIndex = 1
         _btnLogIn.TabIndex = 2
-        _btnForgot.TabIndex = 3
+        _lnkForgot.TabIndex = 3
 
         AddHandler _btnLogIn.Click, AddressOf OnSignInClick
-        AddHandler _btnForgot.Click, AddressOf OnForgotClick
+        AddHandler _lnkForgot.LinkClicked, AddressOf OnForgotClick
         AddHandler _txtPass.KeyUp, Sub() UpdateCapsHint()
         AddHandler _txtPass.InnerTextBox.Enter, Sub() UpdateCapsHint()
         AddHandler _txtPass.InnerTextBox.Leave, Sub() _capsHint.Visible = False
@@ -128,45 +152,60 @@ Public Class LoginForm
         If _brand Is Nothing Then Return
         Dim w = ClientSize.Width
         Dim h = ClientSize.Height
-        Dim brandW = Math.Max(Theme.Dpi(340), CInt(w * 0.44))
+        ' Brand panel takes 46% of the width (at least 340 px); the form gets the rest.
+        Dim brandW = Math.Max(Theme.Dpi(340), CInt(w * 0.46))
         _brand.Bounds = New Rectangle(0, 0, brandW, h)
-        _pane.Bounds = New Rectangle(brandW, 0, w - brandW, h)
+        _pane.Bounds = New Rectangle(brandW, 0, Math.Max(0, w - brandW), h)
+        LayoutPane()
+    End Sub
 
-        Dim fw = Theme.Dpi(FormWidth)
-        Dim y = 0
-        _headingTop = Theme.Caption.Height + Theme.Dpi(10)
-        _subtitleTop = _headingTop + Theme.TitleLarge.Height + Theme.Dpi(2)
-        y = _subtitleTop + Theme.Body.Height * 2 + Theme.Dpi(22)
+    ''' <summary>Positions the form block's controls, then centers the block in the right-hand pane.</summary>
+    Private Sub LayoutPane()
+        Dim fw = Math.Min(Theme.Dpi(FormWidth), Math.Max(Theme.Dpi(260), _pane.ClientSize.Width - Theme.Dpi(56)))
+
+        ' Header (painted): heading and subtitle.
+        _subtitleTop = Theme.TitleLarge.Height + Theme.Dpi(4)
+        _subtitleH = TextRenderer.MeasureText(Subtitle, Theme.Body, New Size(fw, 0),
+                                              TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix Or TextFormatFlags.NoPadding).Height
+        Dim y = _subtitleTop + _subtitleH + Theme.Dpi(30)
 
         Dim labelH = Theme.LabelBold.Height + Theme.Dpi(4)
-        Dim fieldH = Theme.Dpi(42)
-        Dim errorRoom = Theme.Dpi(30)
+        Dim fieldH = Theme.Dpi(46)
+        Dim errorRoom = Theme.Dpi(28)   ' Validator draws its message line here
         _lblUser.Bounds = New Rectangle(0, y, fw, labelH)
-        _txtUser.Bounds = New Rectangle(0, y + labelH + Theme.Dpi(4), fw, fieldH)
+        _txtUser.Bounds = New Rectangle(0, _lblUser.Bottom + Theme.Dpi(6), fw, fieldH)
         y = _txtUser.Bottom + errorRoom
         _lblPass.Bounds = New Rectangle(0, y, fw \ 2, labelH)
         _capsHint.Bounds = New Rectangle(fw \ 2, y, fw - fw \ 2, labelH)
-        _txtPass.Bounds = New Rectangle(0, y + labelH + Theme.Dpi(4), fw, fieldH)
-        ' errorRoom under the password leaves space for its validation line; the button follows right after.
-        y = _txtPass.Bottom + errorRoom
+        _txtPass.Bounds = New Rectangle(0, _lblPass.Bottom + Theme.Dpi(6), fw, fieldH)
+        ' "Forgot password?" sits on the right of the password's message line (that message is short, on the left).
+        _lnkForgot.Location = New Point(fw - _lnkForgot.Width, _txtPass.Bottom + Theme.Dpi(6))
+        y = Math.Max(_txtPass.Bottom + errorRoom, _lnkForgot.Bottom) + Theme.Dpi(14)
+
         ' The notice opens a slot only while it is shown; the button glides down/up as the slot grows/shrinks.
         Dim noticeH = Theme.Dpi(50)
         Dim slot = CInt((noticeH + Theme.Dpi(14)) * Easing.OutCubic(_noticeSlot))
         _notice.Bounds = New Rectangle(0, y, fw, Math.Max(1, Math.Min(noticeH, slot)))
         y += slot
         _btnLogIn.Bounds = New Rectangle(0, y, fw, _btnLogIn.Height)
-        y = _btnLogIn.Bottom + Theme.Dpi(8)
-        _btnForgot.Bounds = New Rectangle(0, y, fw, _btnForgot.Height)
-        y = _btnForgot.Bottom
+        y = _btnLogIn.Bottom + Theme.Dpi(26)
+        _dividerTop = y   ' painted
+        y += Theme.Dpi(18)
+        Dim hintH = Theme.Hint.Height + Theme.Dpi(4)
+        _lblNoAccount.Bounds = New Rectangle(0, y, fw, hintH)
+        y = _lblNoAccount.Bottom
 
         ' Center on the height WITHOUT the notice, so the fields never jump when a message appears.
         Dim restingH = y - slot
         Dim footerH = Theme.Hint.Height + Theme.Dpi(8)
-        Dim usableH = _pane.Height - footerH - Theme.Dpi(16)
-        Dim top = Math.Max(Theme.Dpi(16), (usableH - restingH) \ 2)
-        Dim left = If(_shakeTween.IsRunning, _form.Left, (_pane.Width - fw) \ 2)
+        Dim margin = Theme.Dpi(24)
+        Dim usableH = _pane.ClientSize.Height - footerH - margin
+        Dim top = Math.Max(margin, (usableH - restingH) \ 2)
+        Dim left = If(_shakeTween.IsRunning, _form.Left, Math.Max(margin, (_pane.ClientSize.Width - fw) \ 2))
         _form.Bounds = New Rectangle(left, top, fw, y)
-        _footer.Bounds = New Rectangle(Theme.Dpi(16), _pane.Height - footerH - Theme.Dpi(14), _pane.Width - Theme.Dpi(32), footerH)
+        _footer.Bounds = New Rectangle(Theme.Dpi(16), Math.Max(_form.Bottom + margin, _pane.ClientSize.Height - footerH - Theme.Dpi(14)),
+                                       Math.Max(0, _pane.ClientSize.Width - Theme.Dpi(32)), footerH)
+        _form.Invalidate()
     End Sub
 
     Private Sub AnimateNoticeSlot()
@@ -183,10 +222,12 @@ Public Class LoginForm
     Private Sub PaintFormHeader(sender As Object, e As PaintEventArgs)
         Dim g = e.Graphics
         Gfx.HighQuality(g)
-        Gfx.DrawTracked(g, Caption, Theme.Caption, Theme.Slate, 0, 0, Theme.Dpi(2.6F))
-        TextRenderer.DrawText(g, Heading, Theme.TitleLarge, New Point(0, _headingTop), Theme.Ink, TextFormatFlags.NoPrefix Or TextFormatFlags.NoPadding)
-        TextRenderer.DrawText(g, Subtitle, Theme.Body, New Rectangle(0, _subtitleTop, _form.Width, Theme.Body.Height * 2 + Theme.Dpi(4)),
+        TextRenderer.DrawText(g, Heading, Theme.TitleLarge, New Point(-Theme.Dpi(1), 0), Theme.Ink, TextFormatFlags.NoPrefix Or TextFormatFlags.NoPadding)
+        TextRenderer.DrawText(g, Subtitle, Theme.Body, New Rectangle(0, _subtitleTop, _form.Width, _subtitleH + Theme.Dpi(4)),
                               Theme.Slate, TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix Or TextFormatFlags.NoPadding)
+        Using p As New Pen(Theme.Mist, Math.Max(1.0F, Theme.Dpi(1.0F)))
+            g.DrawLine(p, 0, _dividerTop, _form.Width, _dividerTop)
+        End Using
     End Sub
 
     ' ---------------------------------------------------------------- startup
@@ -194,24 +235,30 @@ Public Class LoginForm
         MyBase.OnShown(e)
         _brand.Animate()
         _txtUser.Focus()
-        ' Studio name for the brand panel, and an early warning if the database is down.
+        ' Studio name / address / logo for the brand panel, and an early warning if the database is down.
         Dim message As String = Nothing
         Dim studio As String = Nothing
         Dim address As String = Nothing
+        Dim logo As Image = Nothing
         Dim ok = Await Task.Run(
             Function()
                 If Not Db.TestConnection(message) Then Return False
                 Try
                     studio = AppSettings.GetValue(AppSettings.BusinessName)
                     address = AppSettings.GetValue(AppSettings.Address)
+                    Dim logoPath = AppSettings.GetValue(AppSettings.LogoPath)
+                    If Not String.IsNullOrEmpty(logoPath) AndAlso IO.File.Exists(logoPath) Then logo = StudioAdmin.LoadImageCopy(logoPath)
                 Catch ex As Exception
-                    AppLog.Write(ex, "Loading studio name")
+                    AppLog.Write(ex, "Loading studio details for the log-in screen")
                 End Try
                 Return True
             End Function)
-        If IsDisposed Then Return
+        If IsDisposed Then
+            logo?.Dispose()
+            Return
+        End If
         If ok Then
-            _brand.SetStudio(studio, address)
+            _brand.SetStudio(studio, address, logo)
         Else
             _notice.ShowMessage(message, NoticeKind.Error)
         End If
@@ -346,15 +393,15 @@ Public Class LoginForm
     Private Sub SetBusy(busy As Boolean)
         _busy = busy
         _btnLogIn.Enabled = Not busy
-        _btnForgot.Enabled = Not busy
+        _lnkForgot.Enabled = Not busy
         _txtUser.Enabled = Not busy
         _txtPass.Enabled = Not busy
-        _btnLogIn.Text = If(busy, "Logging in...", "Log in")
+        _btnLogIn.Text = If(busy, "Logging in...", LogInText)
         UseWaitCursor = busy
     End Sub
 
     Private Sub ShakeForm()
-        Dim restX = (_pane.Width - _form.Width) \ 2
+        Dim restX = Math.Max(Theme.Dpi(24), (_pane.ClientSize.Width - _form.Width) \ 2)
         Dim amplitude = Theme.Dpi(8)
         _shakeTween.Start(Theme.ShakeMs,
             Sub(t) _form.Left = restX + CInt(amplitude * Easing.Shake(t)),
@@ -363,6 +410,7 @@ Public Class LoginForm
 
     ' ---------------------------------------------------------------- forgot password
     Private Sub OnForgotClick(sender As Object, e As EventArgs)
+        If _busy Then Return
         Using dlg As New ForgotPasswordDialog(_txtUser.Text.Trim())
             If dlg.ShowCard(Me) = DialogResult.OK Then
                 _lockedUser = Nothing
@@ -384,97 +432,337 @@ Public Class LoginForm
     End Sub
 
     ' ==================================================================== brand panel
-    ''' <summary>Ink panel: concentric lens rings, a viewfinder frame that focuses in, wordmark and studio details.</summary>
+    ''' <summary>
+    ''' Left half of the sign-in screen. An ink gradient with soft light, lens rings and a fading dot grid (cached
+    ''' in a bitmap, redrawn only on resize); over it the LENSYNC logo and date, a headline, what the system does,
+    ''' and the studio's logo / name / address in a frosted card. Each piece fades in and rises into place.
+    ''' </summary>
     Private NotInheritable Class BrandPanel
         Inherits Control
 
+        Private Const Eyebrow As String = "BILLING FOR PHOTOGRAPHY STUDIOS"
+        Private Const HeadlineTop As String = "Every shoot,"
+        Private Const HeadlineBottom As String = "billed in focus."
+        Private Const Tagline As String = "Bookings, billing, payments and sales reports for your studio, kept accurate and in one place."
+        Private Shared ReadOnly Features As Tuple(Of LineIcon, String, String)() = {
+            Tuple.Create(LineIcon.Bookings, "Bookings and schedules", "Shoots, downpayments and walk-ins in one list."),
+            Tuple.Create(LineIcon.AddService, "Billing and receipts", "Cash, GCash or Maya, with a printed receipt."),
+            Tuple.Create(LineIcon.Reports, "Sales reports", "Daily sales and summaries, ready to print.")
+        }
+
         Private ReadOnly _tween As New Tween()
-        Private _t As Double
+        Private _t As Double            ' 0..1 over the opening animation; stays 1 afterwards
         Private _studio As String = "LENSYNC Photo Studio"
         Private _address As String = ""
+        Private _logo As Image          ' the studio's own logo (owned here)
+        Private _background As Bitmap
 
         Public Sub New()
             SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or
                      ControlStyles.ResizeRedraw, True)
             SetStyle(ControlStyles.Selectable, False)
             BackColor = Theme.Ink
+            _t = 1
         End Sub
 
         Public Sub Animate()
-            _tween.Start(Theme.OpenMs + 120, Sub(t)
-                                                 _t = t
-                                                 Invalidate()
-                                             End Sub)
+            _t = 0
+            ' Staggered pieces need longer than one control's 220 ms open.
+            _tween.Start(1000, Sub(t)
+                                   _t = t
+                                   Invalidate()
+                               End Sub)
         End Sub
 
-        Public Sub SetStudio(name As String, address As String)
-            If Not String.IsNullOrWhiteSpace(name) Then _studio = name
-            _address = If(address, "")
+        Public Sub SetStudio(name As String, address As String, logo As Image)
+            If Not String.IsNullOrWhiteSpace(name) Then _studio = name.Trim()
+            _address = If(address, "").Trim()
+            _logo?.Dispose()
+            _logo = logo
             Invalidate()
         End Sub
 
+        ''' <summary>Eased progress (0..1) of one piece that starts <paramref name="delay"/> into the animation.</summary>
+        Private Function Progress(delay As Double) As Single
+            Dim x = Math.Max(0.0, Math.Min(1.0, (_t - delay) / 0.5))
+            Return CSng(Easing.OutCubic(x))
+        End Function
+
+        ''' <summary>A color faded in from the ink behind it (GDI text has no alpha).</summary>
+        Private Shared Function Fade(c As Color, p As Single) As Color
+            Return Theme.Blend(Theme.Ink, c, p)
+        End Function
+
+        Private Shared Function Rise(p As Single) As Integer
+            Return CInt((1 - p) * Theme.Dpi(16))
+        End Function
+
+        ' ------------------------------------------------------------ background
+        Protected Overrides Sub OnSizeChanged(e As EventArgs)
+            MyBase.OnSizeChanged(e)
+            _background?.Dispose()
+            _background = Nothing
+        End Sub
+
+        Private Sub EnsureBackground()
+            Dim w = Width, h = Height
+            If w <= 0 OrElse h <= 0 Then Return
+            If _background IsNot Nothing Then Return
+            _background = New Bitmap(w, h)
+            Using g = Graphics.FromImage(_background)
+                g.SmoothingMode = SmoothingMode.AntiAlias
+                Using lg As New LinearGradientBrush(New Rectangle(0, 0, w, h), Theme.InkDeep, Theme.Charcoal, LinearGradientMode.ForwardDiagonal)
+                    lg.InterpolationColors = New ColorBlend() With {
+                        .Colors = {Theme.InkDeep, Theme.Ink, Theme.Charcoal},
+                        .Positions = {0.0F, 0.6F, 1.0F}}
+                    g.FillRectangle(lg, 0, 0, w, h)
+                End Using
+
+                ' Soft light: top-right and bottom-left.
+                Dim big As Single = Math.Max(w, h)
+                DrawGlow(g, New PointF(w * 0.95F, h * 0.05F), big * 0.55F, 26)
+                DrawGlow(g, New PointF(w * 0.02F, h * 1.0F), big * 0.6F, 18)
+
+                ' Lens rings, bottom-right, mostly outside the panel; one brighter, like a focus ring.
+                Dim c As New PointF(w * 1.02F, h * 0.92F)
+                Dim baseR As Single = Math.Min(w, h)
+                For i = 0 To 5
+                    Dim r = baseR * (0.14F + i * 0.1F)
+                    Dim ringColor = Color.FromArgb(If(i = 2, 70, 22), Theme.White)
+                    Using p As New Pen(ringColor, If(i = 2, Theme.Dpi(1.5F), 1.0F))
+                        g.DrawEllipse(p, c.X - r, c.Y - r, r * 2, r * 2)
+                    End Using
+                Next
+
+                ' Dot grid that fades out towards the bottom-left.
+                Dim stepPx = Theme.Dpi(22)
+                Dim dot = Theme.Dpi(1.6F)
+                Using b As New SolidBrush(Theme.White)
+                    For y = stepPx \ 2 To h Step stepPx
+                        For x = stepPx \ 2 To w Step stepPx
+                            Dim a = CInt(34 * (x / CSng(w)) * (1 - y / CSng(h)))
+                            If a < 3 Then Continue For
+                            b.Color = Color.FromArgb(a, Theme.White)
+                            g.FillEllipse(b, x - dot / 2, y - dot / 2, dot, dot)
+                        Next
+                    Next
+                End Using
+            End Using
+        End Sub
+
+        Private Shared Sub DrawGlow(g As Graphics, center As PointF, radius As Single, alpha As Integer)
+            Using path As New GraphicsPath()
+                path.AddEllipse(center.X - radius, center.Y - radius, radius * 2, radius * 2)
+                Using b As New PathGradientBrush(path)
+                    b.CenterPoint = center
+                    b.CenterColor = Color.FromArgb(alpha, Theme.White)
+                    b.SurroundColors = {Color.FromArgb(0, Theme.White)}
+                    ' Ease the falloff so the light has no visible edge.
+                    b.Blend = New Blend() With {.Factors = {0.0F, 0.25F, 0.65F, 1.0F}, .Positions = {0.0F, 0.4F, 0.75F, 1.0F}}
+                    g.FillPath(b, path)
+                End Using
+            End Using
+        End Sub
+
+        ' ------------------------------------------------------------ paint
         Protected Overrides Sub OnPaint(e As PaintEventArgs)
             Dim g = e.Graphics
-            g.Clear(Theme.Ink)
+            EnsureBackground()
+            If _background IsNot Nothing Then g.DrawImageUnscaled(_background, 0, 0) Else g.Clear(Theme.Ink)
             Gfx.HighQuality(g)
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic
+
             Dim w = Width
             Dim h = Height
-            Dim k = Easing.OutCubic(_t)
-            ' One center for the lens rings and the brand mark, so the mark sits dead-center in the lens.
-            Dim c As New PointF(w / 2.0F, h * 0.4F)
+            Dim pad = If(w < Theme.Dpi(520), Theme.Dpi(36), Theme.Dpi(64))
+            Dim contentW = Math.Max(0, Math.Min(w - pad * 2, Theme.Dpi(470)))
+            Const oneLine As TextFormatFlags = TextFormatFlags.NoPrefix Or TextFormatFlags.NoPadding Or
+                                               TextFormatFlags.SingleLine Or TextFormatFlags.EndEllipsis
 
-            ' Lens rings: they settle inward as the screen opens (a focus pull).
-            Dim baseR = Math.Min(w, h) * 0.36F
-            For i = 0 To 4
-                Dim r = baseR * (1 - i * 0.16F) + CSng(Theme.Dpi(30.0F) * (1 - k))
-                Using p As New Pen(Color.FromArgb(CInt(255 * k), Theme.Charcoal), If(i = 0, Theme.Dpi(1.5F), 1.0F))
-                    g.DrawEllipse(p, c.X - r, c.Y - r, r * 2, r * 2)
-                End Using
-            Next
-
-            ' Viewfinder frame around the panel.
-            Dim inset = Theme.Dpi(32.0F)
-            Using pen As New Pen(Theme.Slate, Theme.Dpi(1.5F)) With {.StartCap = LineCap.Square, .EndCap = LineCap.Square}
-                Gfx.DrawViewfinder(g, New RectangleF(inset, inset, w - inset * 2, h - inset * 2), Theme.Dpi(30.0F), pen, k)
-            End Using
-
-            ' Top corners: camera-display style captions.
-            Dim capTop = CInt(inset + Theme.Dpi(18))
+            ' 1) Logo lockup top-left, today's date top-right.
+            Dim top = Theme.Dpi(48)
+            Dim pLogo = Progress(0)
+            Dim markS = Theme.Dpi(48)
+            DrawAppMark(g, New Rectangle(pad, top, markS, markS), pLogo)
+            Dim wordX = pad + markS + Theme.Dpi(16)
+            Dim wordTracking = Theme.Dpi(4.0F)
+            Dim wordW = Gfx.MeasureTracked(g, "LENSYNC", Theme.TitleSmall, wordTracking)
+            Gfx.DrawTracked(g, "LENSYNC", Theme.TitleSmall, Fade(Theme.White, pLogo), wordX,
+                            top + (markS - Theme.TitleSmall.Height) \ 2, wordTracking)
             Dim tracking = Theme.Dpi(2.0F)
-            Const motto As String = "BILLING · PAYMENTS · REPORTS"
             Dim today = DateTime.Now.ToString("ddd · dd MMM yyyy", CultureInfo.InvariantCulture).ToUpperInvariant()
-            Dim room = w - inset * 2 - Theme.Dpi(36)
-            ' On a narrow panel the motto gives way so the two captions never overlap.
-            If Gfx.MeasureTracked(g, motto, Theme.Caption, tracking) + Gfx.MeasureTracked(g, today, Theme.Caption, tracking) + Theme.Dpi(24) <= room Then
-                Gfx.DrawTracked(g, motto, Theme.Caption, Theme.Silver, inset + Theme.Dpi(18), capTop, tracking)
+            Dim todayW = Gfx.MeasureTracked(g, today, Theme.Caption, tracking)
+            If wordX + wordW + Theme.Dpi(24) + todayW <= w - pad Then
+                Gfx.DrawTracked(g, today, Theme.Caption, Fade(Theme.Silver, pLogo), w - pad,
+                                top + (markS - Theme.Caption.Height) \ 2, tracking, StringAlignment.Far)
             End If
-            Gfx.DrawTracked(g, today, Theme.Caption, Theme.Silver, w - inset - Theme.Dpi(18), capTop, tracking, StringAlignment.Far)
 
-            ' Mark centered on the rings; wordmark and tagline below it.
-            Dim markS = Theme.Dpi(58.0F)
-            Gfx.DrawBrandMark(g, New RectangleF(c.X - markS / 2, c.Y - markS / 2, markS, markS), Theme.White, Theme.Dpi(2.0F))
-            Dim wordTop = CInt(c.Y + markS / 2 + Theme.Dpi(30))
-            Gfx.DrawTracked(g, "LENSYNC", Theme.TitleLarge, Theme.White, c.X, wordTop, Theme.Dpi(9.0F), StringAlignment.Center)
-            Dim tagRect As New Rectangle(CInt(inset * 2), wordTop + Theme.TitleLarge.Height + Theme.Dpi(10), CInt(w - inset * 4), Theme.Body.Height * 2 + 4)
-            TextRenderer.DrawText(g, "Billing and payment system for photography studios", Theme.Body, tagRect, Theme.Silver,
-                                  TextFormatFlags.HorizontalCenter Or TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix)
+            ' 2) Studio card at the bottom.
+            Dim cardH = Theme.Dpi(72)
+            Dim cardBottom = h - Theme.Dpi(44)
+            Dim pCard = Progress(0.5)
+            Dim cardRect As New Rectangle(pad, cardBottom - cardH + Rise(pCard), Math.Min(contentW, Theme.Dpi(380)), cardH)
+            DrawStudioCard(g, cardRect, pCard)
+            Dim areaBottom = cardBottom - cardH - Theme.Dpi(32)
+            Dim areaTop = top + markS + Theme.Dpi(32)
+            Dim avail = areaBottom - areaTop
 
-            ' Studio details, bottom-left inside the frame.
-            Dim left = CInt(inset + Theme.Dpi(18))
-            Dim bottom = CInt(h - inset - Theme.Dpi(18))
+            ' 3) Hero block, centered in the space between. The big headline steps down on a narrow
+            '    panel; the feature list, then the tagline, give way on a short one.
+            Dim headFont = Theme.Display
+            If Math.Max(TextWidth(g, HeadlineTop, headFont), TextWidth(g, HeadlineBottom, headFont)) > contentW Then
+                headFont = Theme.TitleLarge
+            End If
+            Dim lineH = headFont.Height
+            Dim eyebrowH = Theme.Caption.Height
+            Dim bodyH = TextRenderer.MeasureText(g, Tagline, Theme.Body, New Size(contentW, 0),
+                                                 TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix).Height
+            Dim rowH = Theme.Dpi(44)
+            Dim rowGap = Theme.Dpi(16)
+            Dim featuresH = Features.Length * rowH + (Features.Length - 1) * rowGap
+            Dim heroH = eyebrowH + Theme.Dpi(16) + lineH * 2
+            Dim showBody = heroH + Theme.Dpi(18) + bodyH <= avail
+            If showBody Then heroH += Theme.Dpi(18) + bodyH
+            Dim showFeatures = heroH + Theme.Dpi(40) + featuresH <= avail
+            If showFeatures Then heroH += Theme.Dpi(40) + featuresH
+            Dim y = areaTop + Math.Max(0, (avail - heroH) \ 2)
+
+            Dim p = Progress(0.08)
+            Gfx.DrawTracked(g, Eyebrow, Theme.Caption, Fade(Theme.Silver, p), pad, y + Rise(p), tracking)
+            y += eyebrowH + Theme.Dpi(16)
+
+            p = Progress(0.14)
+            TextRenderer.DrawText(g, HeadlineTop, headFont, New Rectangle(pad - Theme.Dpi(2), y + Rise(p), contentW, lineH),
+                                  Fade(Theme.White, p), oneLine)
+            TextRenderer.DrawText(g, HeadlineBottom, headFont, New Rectangle(pad - Theme.Dpi(2), y + lineH + Rise(p), contentW, lineH),
+                                  Fade(Theme.Silver, p), oneLine)
+            y += lineH * 2
+
+            If showBody Then
+                y += Theme.Dpi(18)
+                p = Progress(0.22)
+                TextRenderer.DrawText(g, Tagline, Theme.Body, New Rectangle(pad, y + Rise(p), contentW, bodyH),
+                                      Fade(Theme.Silver, p), TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix)
+                y += bodyH
+            End If
+
+            If showFeatures Then
+                y += Theme.Dpi(40)
+                For i = 0 To Features.Length - 1
+                    p = Progress(0.3 + i * 0.08)
+                    DrawFeature(g, Features(i), New Rectangle(pad, y + Rise(p), contentW, rowH), p)
+                    y += rowH + rowGap
+                Next
+            End If
+        End Sub
+
+        Private Shared Function TextWidth(g As Graphics, text As String, font As Font) As Integer
+            Return TextRenderer.MeasureText(g, text, font, New Size(Integer.MaxValue, Integer.MaxValue),
+                                            TextFormatFlags.NoPrefix Or TextFormatFlags.NoPadding).Width
+        End Function
+
+        ''' <summary>The LENSYNC logo on a white rounded tile (the shutter is dark, so it needs a light ground on ink).</summary>
+        Private Shared Sub DrawAppMark(g As Graphics, r As Rectangle, p As Single)
+            Using path = Gfx.RoundedRect(New RectangleF(r.X, r.Y, r.Width, r.Height), Theme.Dpi(12.0F))
+                Using b As New SolidBrush(Fade(Theme.White, p))
+                    g.FillPath(b, path)
+                End Using
+            End Using
+            Dim inset = Theme.Dpi(5)
+            Dim logoRect As New Rectangle(r.X + inset, r.Y + inset, r.Width - inset * 2, r.Height - inset * 2)
+            If Brand.Logo IsNot Nothing Then
+                DrawFaded(g, Brand.Logo, logoRect, p)
+            Else
+                Gfx.DrawBrandMark(g, logoRect, Theme.Ink, Theme.Dpi(1.5F))
+            End If
+        End Sub
+
+        ''' <summary>Draws an image scaled into <paramref name="r"/> at opacity <paramref name="p"/>.</summary>
+        Private Shared Sub DrawFaded(g As Graphics, img As Image, r As Rectangle, p As Single)
+            If p >= 0.999F Then
+                g.DrawImage(img, r)
+                Return
+            End If
+            If p <= 0.001F Then Return
+            Using attrs As New Imaging.ImageAttributes()
+                attrs.SetColorMatrix(New Imaging.ColorMatrix() With {.Matrix33 = p})
+                g.DrawImage(img, r, 0, 0, img.Width, img.Height, GraphicsUnit.Pixel, attrs)
+            End Using
+        End Sub
+
+        ''' <summary>A rounded frosted-glass rectangle (alpha scaled by the fade-in).</summary>
+        Private Shared Sub DrawGlass(g As Graphics, r As Rectangle, radius As Single, p As Single)
+            Using path = Gfx.RoundedRect(New RectangleF(r.X, r.Y, r.Width - 1, r.Height - 1), radius)
+                Using b As New SolidBrush(Color.FromArgb(CInt(Theme.GlassOnInk.A * p), Theme.GlassOnInk))
+                    g.FillPath(b, path)
+                End Using
+                Using pen As New Pen(Color.FromArgb(CInt(Theme.GlassBorderOnInk.A * p), Theme.GlassBorderOnInk), 1.0F)
+                    g.DrawPath(pen, path)
+                End Using
+            End Using
+        End Sub
+
+        Private Shared Sub DrawFeature(g As Graphics, feature As Tuple(Of LineIcon, String, String), r As Rectangle, p As Single)
+            Dim chip As New Rectangle(r.X, r.Y, r.Height, r.Height)
+            DrawGlass(g, chip, Theme.Dpi(12.0F), p)
+            Dim s = Theme.Dpi(18.0F)
+            Gfx.DrawLineIcon(g, feature.Item1, New RectangleF(chip.X + (chip.Width - s) / 2, chip.Y + (chip.Height - s) / 2, s, s),
+                             Fade(Theme.White, p), Theme.Dpi(1.5F))
+            Dim textX = chip.Right + Theme.Dpi(16)
+            Dim textW = Math.Max(0, r.Right - textX)
+            Dim titleH = Theme.BodyBold.Height
+            Dim descH = Theme.Label.Height
+            Dim textTop = r.Y + (r.Height - titleH - descH - Theme.Dpi(2)) \ 2
+            Const flags As TextFormatFlags = TextFormatFlags.NoPrefix Or TextFormatFlags.NoPadding Or
+                                             TextFormatFlags.SingleLine Or TextFormatFlags.EndEllipsis
+            TextRenderer.DrawText(g, feature.Item2, Theme.BodyBold, New Rectangle(textX, textTop, textW, titleH), Fade(Theme.White, p), flags)
+            TextRenderer.DrawText(g, feature.Item3, Theme.Label, New Rectangle(textX, textTop + titleH + Theme.Dpi(2), textW, descH),
+                                  Fade(Theme.Silver, p), flags)
+        End Sub
+
+        ''' <summary>Studio logo (or the lens mark), name and address in a frosted card.</summary>
+        Private Sub DrawStudioCard(g As Graphics, r As Rectangle, p As Single)
+            DrawGlass(g, r, Theme.Dpi(16.0F), p)
+            Dim inner = Theme.Dpi(14)
+            Dim logoS = r.Height - inner * 2
+            Dim logoRect As New Rectangle(r.X + inner, r.Y + inner, logoS, logoS)
+            If _logo IsNot Nothing Then
+                Using path = Gfx.RoundedRect(New RectangleF(logoRect.X, logoRect.Y, logoS, logoS), Theme.Dpi(10.0F))
+                    Using b As New SolidBrush(Fade(Theme.White, p))
+                        g.FillPath(b, path)
+                    End Using
+                End Using
+                Dim fit = logoS - Theme.Dpi(8)
+                Dim scale = Math.Min(fit / CSng(_logo.Width), fit / CSng(_logo.Height))
+                Dim lw = CInt(_logo.Width * scale), lh = CInt(_logo.Height * scale)
+                DrawFaded(g, _logo, New Rectangle(logoRect.X + (logoS - lw) \ 2, logoRect.Y + (logoS - lh) \ 2, lw, lh), p)
+            Else
+                DrawGlass(g, logoRect, Theme.Dpi(10.0F), p)
+                Dim m = logoS * 0.56F
+                Gfx.DrawBrandMark(g, New RectangleF(logoRect.X + (logoS - m) / 2, logoRect.Y + (logoS - m) / 2, m, m),
+                                  Fade(Theme.Silver, p), Theme.Dpi(1.3F))
+            End If
+
+            Dim textX = logoRect.Right + Theme.Dpi(14)
+            Dim textW = Math.Max(0, r.Right - inner - textX)
+            Dim nameH = Theme.BodyBold.Height
             Dim addrH = If(_address.Length > 0, Theme.Label.Height, 0)
-            Dim nameTop = bottom - addrH - Theme.BodyBold.Height
-            Dim textW = CInt(w - inset * 2 - Theme.Dpi(36))
-            TextRenderer.DrawText(g, _studio, Theme.BodyBold, New Rectangle(left, nameTop, textW, Theme.BodyBold.Height), Theme.White,
-                                  TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine)
+            Dim textTop = r.Y + (r.Height - nameH - addrH - If(addrH > 0, Theme.Dpi(2), 0)) \ 2
+            Const flags As TextFormatFlags = TextFormatFlags.NoPrefix Or TextFormatFlags.NoPadding Or
+                                             TextFormatFlags.SingleLine Or TextFormatFlags.EndEllipsis
+            TextRenderer.DrawText(g, _studio, Theme.BodyBold, New Rectangle(textX, textTop, textW, nameH), Fade(Theme.White, p), flags)
             If addrH > 0 Then
-                TextRenderer.DrawText(g, _address, Theme.Label, New Rectangle(left, nameTop + Theme.BodyBold.Height, textW, addrH), Theme.Silver,
-                                      TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine)
+                TextRenderer.DrawText(g, _address, Theme.Label, New Rectangle(textX, textTop + nameH + Theme.Dpi(2), textW, addrH),
+                                      Fade(Theme.Silver, p), flags)
             End If
         End Sub
 
         Protected Overrides Sub Dispose(disposing As Boolean)
-            If disposing Then _tween.Dispose()
+            If disposing Then
+                _tween.Dispose()
+                _background?.Dispose()
+                _logo?.Dispose()
+            End If
             MyBase.Dispose(disposing)
         End Sub
 

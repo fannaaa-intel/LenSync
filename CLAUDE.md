@@ -295,6 +295,11 @@ CHECK constraints on statuses/methods/amounts. Status/method columns are `VARCHA
   (UI\Controls\SignaturePad: mouse/touch/pen strokes, Undo/Clear/Ctrl+Z, ToImage = transparent PNG cropped to the ink).
   The drawing goes to a temp "signature-drawn-*.png" and is saved by StudioAdmin.SaveStudio like an upload (audit
   "e-signature drawn on screen"); ReportPrinter already prints it above "Owner's signature".
+  Login redesign (2026-12-07, user request): LoginForm now follows the LenSyncAccounting login layout (repo
+  ..\LenSyncAccounting, frmLogin) in monochrome: ink-gradient brand panel (logo lockup + date, headline, 3 feature
+  rows, frosted studio card with the studio logo from settings), soft fields (`LsTextBox.Soft`), "Forgot password?"
+  link under the password, no sign-up/remember-me (admin creates accounts). The user's shutter logo (has an orange arc,
+  kept as the brand image) is embedded: `Assets\lensync-logo.png` + `Assets\lensync.ico` (exe/window icon) via `UI\Brand`.
   Cashier = POS (confirmed with the user): bookings (new/edit/cancel with reason) + billing + payment + receipt, all under
   ADD_SERVICE; only void needs VOID_SALE. Open idea: rule for cancelling a booking that has a downpayment.
 

@@ -445,10 +445,11 @@ static class Program
             if (!r.Ok) throw new Exception("seed booking: " + r.Errors[0].Value);
             return (int)r.Value;
         }
-        idCancelUi = Make("UI Cancel Pending", false);
-        idVoidTab = Make("UI Void From Tab", true);
-        idVoidDialog = Make("UI Void In Bill", true);
-        idPay = Make("UI Pay Cash", true);
+        // Realistic names: these screenshots are reused in the user manual (docs\).
+        idCancelUi = Make("Carla Domingo", false);
+        idVoidTab = Make("Paolo Mendoza", true);
+        idVoidDialog = Make("Andrea Reyes", true);
+        idPay = Make("Jose Ramirez", true);
     }
 
     static int idCancelUi, idVoidTab, idVoidDialog, idPay;

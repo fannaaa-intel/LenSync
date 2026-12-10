@@ -112,6 +112,7 @@ the content panel (with a short fade/slide). No separate windows for modules; di
    The reason/by/at go to `bookings.closed_reason/closed_by/closed_at` and show in the Bookings Cancelled/Voided lists.
    Billing works on bookings with status `Unpaid`.
    Keep the `bookings` table generic so an external booking system could write to it later.
+   **From 2026-12 LENSYNC is billing-only** (bookings come from a separate booking system; see `docs/REVISIONS-2026-12.md`).
 2. **Standalone system, integration-ready:** own users/roles; access is controlled per **module permission**.
 3. **One studio per installation.** Business name, address, contact, logo, owner signature live in `settings`.
    No `studio_id` columns.
@@ -311,6 +312,14 @@ CHECK constraints on statuses/methods/amounts. Status/method columns are `VARCHA
   kept as the brand image) is embedded: `Assets\lensync-logo.png` + `Assets\lensync.ico` (exe/window icon) via `UI\Brand`.
   Cashier = POS (confirmed with the user): bookings (new/edit/cancel with reason) + billing + payment + receipt, all under
   ADD_SERVICE; only void needs VOID_SALE. Open idea: rule for cancelling a booking that has a downpayment.
+- [ ] **Phase 8 – Panel revisions (2026-12):** spec in `docs/REVISIONS-2026-12.md`
+  - [ ] Quick UI fixes
+  - [ ] Payments and receipt
+  - [ ] Remove add-ons
+  - [ ] Billing-only bookings
+  - [ ] Dashboard and reports
+  - [ ] Admin code and larger type
+  - [ ] Regression and docs
 
 ## Default seed login (development only)
 

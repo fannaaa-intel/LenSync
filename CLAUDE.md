@@ -65,7 +65,10 @@ Quality, security and ease of use matter as much as features.
   Win11 corners, "Are you sure you want to exit?" in OnFormClosing unless `IsLogoutClose`). Window buttons =
   `UI\Controls\WindowButtons` at the right end of MainForm's header; header + sidebar brand row call `CaptionMouseDown`.
   All Win32 lives in `UI\Native.vb`. The close-hover red (`Theme.CloseHover/ClosePressed`) is the one agreed hue.
-  LoginForm still has the standard frame. Regression closes MainForm with `bot.Expect(... "Exit LENSYNC" ...)`.
+  LoginForm is a BorderlessWindow too: fixed 1100x700 centered (`CanMaximize`/`CanResize` = False, so only minimize
+  and close; `ConfirmOnExit` = False), empty brand/form space drags it. Regression closes MainForm with
+  `bot.Expect(... "Exit LENSYNC" ...)`. DrawToBitmap draws overlapping siblings in the wrong z-order (the login's
+  window buttons vanish in it): capture such screens with PrintWindow.
 
 ---
 

@@ -40,13 +40,39 @@ Namespace UI
             SetStyle(ControlStyles.ResizeRedraw, True)
         End Sub
 
+        Private _canMaximize As Boolean = True
+
+        ''' <summary>
+        ''' False for fixed windows (the log-in): no maximize button, double-click, Win+Up or SC_MAXIMIZE.
+        ''' </summary>
+        Public Property CanMaximize As Boolean
+            Get
+                Return _canMaximize
+            End Get
+            Set(value As Boolean)
+                If _canMaximize = value Then Return
+                _canMaximize = value
+                MaximizeBox = value
+                If IsHandleCreated Then UpdateStyles()
+                RaiseEvent WindowStateChanged(Me, EventArgs.Empty)
+            End Set
+        End Property
+
+        ''' <summary>False for fixed-size windows: no resize band on the edges.</summary>
+        Public Property CanResize As Boolean = True
+
+        ''' <summary>False for windows that close without "Are you sure you want to exit?" (e.g. the log-in).</summary>
+        Public Property ConfirmOnExit As Boolean = True
+
         ''' <summary>True when Windows accepted the rounded-corner preference (Windows 11).</summary>
         Public ReadOnly Property CornersRounded As Boolean
 
         Protected Overrides ReadOnly Property CreateParams As CreateParams
             Get
                 Dim cp = MyBase.CreateParams
-                cp.Style = cp.Style Or Native.WS_MINIMIZEBOX Or Native.WS_MAXIMIZEBOX Or Native.WS_SYSMENU
+                cp.Style = cp.Style Or Native.WS_MINIMIZEBOX Or Native.WS_SYSMENU
+                ' Form.CreateParams adds WS_MAXIMIZEBOX itself when MaximizeBox is True, so clear it explicitly.
+                cp.Style = If(_canMaximize, cp.Style Or Native.WS_MAXIMIZEBOX, cp.Style And Not Native.WS_MAXIMIZEBOX)
                 cp.ClassStyle = cp.ClassStyle Or Native.CS_DROPSHADOW
                 Return cp
             End Get
@@ -76,6 +102,7 @@ Namespace UI
 
         ' ---------------------------------------------------------------- window state
         Public Sub ToggleMaximize()
+            If Not _canMaximize Then Return
             WindowState = If(WindowState = FormWindowState.Maximized, FormWindowState.Normal, FormWindowState.Maximized)
         End Sub
 
@@ -123,7 +150,7 @@ Namespace UI
                  (nowUtc - _lastCaptionDownUtc).TotalMilliseconds <= SystemInformation.DoubleClickTime AndAlso
                  Math.Abs(pos.X - _lastCaptionDownPos.X) <= dbl.Width AndAlso
                  Math.Abs(pos.Y - _lastCaptionDownPos.Y) <= dbl.Height)
-            If isDouble Then
+            If isDouble AndAlso _canMaximize Then
                 _hasCaptionDown = False
                 ToggleMaximize()
                 Return
@@ -138,7 +165,7 @@ Namespace UI
         ' ---------------------------------------------------------------- resize band
         ''' <summary>Hit-test code for a client point: an edge/corner code inside the resize band, else HTCLIENT.</summary>
         Public Function HitTestEdge(clientPoint As Point) As Integer
-            If WindowState <> FormWindowState.Normal Then Return Native.HTCLIENT
+            If WindowState <> FormWindowState.Normal OrElse Not CanResize Then Return Native.HTCLIENT
             Dim band = Theme.Dpi(ResizeBand)
             Dim left = clientPoint.X < band
             Dim right = clientPoint.X >= ClientSize.Width - band
@@ -175,6 +202,9 @@ Namespace UI
                         If hit <> Native.HTCLIENT Then m.Result = New IntPtr(hit)
                     End If
                     Return
+                Case Native.WM_SYSCOMMAND
+                    ' A fixed window ignores maximize requests (taskbar menu, scripts).
+                    If Not _canMaximize AndAlso (m.WParam.ToInt64() And &HFFF0) = Native.SC_MAXIMIZE Then Return
                 Case Native.WM_GETMINMAXINFO
                     MyBase.WndProc(m)
                     ApplyWorkingAreaMaximize(m.LParam)
@@ -256,13 +286,6 @@ Namespace UI
             Next
             Return False
         End Function
-
-        ''' <summary>False for windows that should close without asking.</summary>
-        Protected Overridable ReadOnly Property ConfirmOnExit As Boolean
-            Get
-                Return True
-            End Get
-        End Property
 
         ''' <summary>
         ''' Asks BEFORE MyBase.OnFormClosing, so "No" also leaves the FormClosing handlers of the subclass unrun.

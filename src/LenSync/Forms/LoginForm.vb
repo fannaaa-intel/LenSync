@@ -18,8 +18,9 @@ Imports LenSync.UI.Dialogs
 ''' Closes with DialogResult.OK once a user is signed in (and has replaced a temporary password).
 ''' </summary>
 Public Class LoginForm
-    Inherits Form
+    Inherits BorderlessWindow
 
+    Private ReadOnly _windowButtons As New WindowButtons()
     Private ReadOnly _brand As New BrandPanel()
     Private ReadOnly _pane As New Panel()
     Private ReadOnly _form As New Panel()
@@ -59,8 +60,10 @@ Public Class LoginForm
         StartPosition = FormStartPosition.CenterScreen
         Dim wa = Screen.PrimaryScreen.WorkingArea
         Size = New Size(Math.Min(Theme.Dpi(1100), wa.Width), Math.Min(Theme.Dpi(700), wa.Height))
-        MinimumSize = New Size(Math.Min(Theme.Dpi(900), wa.Width), Math.Min(Theme.Dpi(620), wa.Height))
-        WindowState = FormWindowState.Maximized
+        ' Borderless, fixed size (no maximize / resize), only minimize + close; closing it needs no exit question.
+        CanMaximize = False
+        CanResize = False
+        ConfirmOnExit = False
         KeyPreview = True
         DoubleBuffered = True
         BuildLayout()
@@ -73,7 +76,13 @@ Public Class LoginForm
         AddHandler _form.Paint, AddressOf PaintFormHeader
         Controls.Add(_pane)
         Controls.Add(_brand)
+        Controls.Add(_windowButtons)
+        _windowButtons.BringToFront()
         _pane.Controls.Add(_form)
+        ' Empty space on either side drags the window (it has no title bar).
+        For Each surface In New Control() {_brand, _pane, _form}
+            AddHandler surface.MouseDown, Sub(s, e) CaptionMouseDown(e)
+        Next
 
         StyleLabel(_lblUser, "Username")
         StyleLabel(_lblPass, "Password")
@@ -156,6 +165,7 @@ Public Class LoginForm
         Dim brandW = Math.Max(Theme.Dpi(340), CInt(w * 0.46))
         _brand.Bounds = New Rectangle(0, 0, brandW, h)
         _pane.Bounds = New Rectangle(brandW, 0, Math.Max(0, w - brandW), h)
+        _windowButtons.Location = New Point(w - _windowButtons.Width, 0)
         LayoutPane()
     End Sub
 

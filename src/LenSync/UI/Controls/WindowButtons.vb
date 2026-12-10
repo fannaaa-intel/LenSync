@@ -13,7 +13,7 @@ Namespace UI.Controls
     ''' <summary>
     ''' Minimize, maximize/restore and close for a <see cref="BorderlessWindow"/>, drawn flat with the Windows icon font.
     ''' The maximize glyph follows the window's real state (button, double-click, snap, Win+Up/Down, taskbar).
-    ''' Size: 3 x 46 by 34 (96-dpi), placed flush in the top-right corner like the Windows caption buttons.
+    ''' Size: 3 x 46 by 34 (96-dpi; 2 buttons when the window can't maximize), placed flush in the top-right corner.
     ''' </summary>
     Public NotInheritable Class WindowButtons
         Inherits Control
@@ -26,6 +26,7 @@ Namespace UI.Controls
         Private ReadOnly _close As New CaptionButton(CaptionButtonKind.Close)
         Private ReadOnly _tips As New ToolTip()
         Private _window As BorderlessWindow
+        Private _showMax As Boolean = True
 
         Public Sub New()
             SetStyle(ControlStyles.SupportsTransparentBackColor, True)
@@ -90,15 +91,27 @@ Namespace UI.Controls
         Private Sub UpdateMaximizeGlyph()
             Dim maximized = _window IsNot Nothing AndAlso _window.WindowState = FormWindowState.Maximized
             _max.Restore = maximized
+            ' A fixed window (the log-in) shows only minimize and close.
+            ' (Tracked in a field: Control.Visible reads False while the window itself is still hidden.)
+            Dim showMax = _window Is Nothing OrElse _window.CanMaximize
+            If _showMax <> showMax Then
+                _showMax = showMax
+                _max.Visible = showMax
+                Width = Theme.Dpi(ButtonWidth) * If(showMax, 3, 2)
+                PerformLayout()
+            End If
             _tips.SetToolTip(_max, _max.AccessibleName)
         End Sub
 
         Protected Overrides Sub OnLayout(e As LayoutEventArgs)
             MyBase.OnLayout(e)
-            Dim w = Width \ 3
-            _min.Bounds = New Rectangle(0, 0, w, Height)
-            _max.Bounds = New Rectangle(w, 0, w, Height)
-            _close.Bounds = New Rectangle(w * 2, 0, Width - w * 2, Height)
+            Dim w = Theme.Dpi(ButtonWidth)
+            Dim x = Width
+            For Each b In {_close, _max, _min}
+                If b Is _max AndAlso Not _showMax Then Continue For
+                x -= w
+                b.Bounds = New Rectangle(x, 0, w, Height)
+            Next
         End Sub
 
         Protected Overrides Sub Dispose(disposing As Boolean)

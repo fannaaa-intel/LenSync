@@ -12,9 +12,10 @@ Imports LenSync.UI.Dialogs
 ''' <summary>
 ''' The shell (full window): ink sidebar with the modules this user may open, a header with the module title and
 ''' a live clock, and a content area where module views slide in. Sign out returns to the login screen.
+''' Borderless (BorderlessWindow): the header carries the window buttons and, with the sidebar's brand row, drags it.
 ''' </summary>
 Public Class MainForm
-    Inherits Form
+    Inherits BorderlessWindow
     Implements IModuleHost
 
     Private NotInheritable Class ModuleInfo
@@ -243,8 +244,14 @@ Public Class MainForm
         Close()
     End Sub
 
+    ''' <summary>Log out closes this window without the exit question (it already asked "Log out of LENSYNC?").</summary>
+    Protected Overrides Function IsLogoutClose() As Boolean
+        Return SignedOut
+    End Function
+
     Protected Overrides Sub OnFormClosing(e As FormClosingEventArgs)
-        ' Closing the window with unsaved Settings edits asks first (Log out already asked).
+        ' Closing the window with unsaved Settings edits asks first (Log out already asked). The base class then asks
+        ' "Are you sure you want to exit?"; Program records the log-out after the shell is disposed.
         If e.CloseReason = CloseReason.UserClosing AndAlso Not SignedOut AndAlso Not CurrentViewCanLeave() Then
             e.Cancel = True
             Return
@@ -281,6 +288,12 @@ Public Class MainForm
             DoubleBuffered = True
             SetStyle(ControlStyles.ResizeRedraw, True)
             BackColor = Theme.Ink
+        End Sub
+
+        ''' <summary>The brand row (logo, LENSYNC, studio name) drags the window like a title bar.</summary>
+        Protected Overrides Sub OnMouseDown(e As MouseEventArgs)
+            MyBase.OnMouseDown(e)
+            If e.Y < Theme.Dpi(88) Then TryCast(FindForm(), BorderlessWindow)?.CaptionMouseDown(e)
         End Sub
 
         Public ReadOnly Property NavTop As Integer
@@ -364,9 +377,14 @@ Public Class MainForm
     End Class
 
     ' ==================================================================== header
-    ''' <summary>White header: module title + subtitle on the left, live clock and date on the right.</summary>
+    ''' <summary>
+    ''' White header: module title + subtitle on the left, live clock and date on the right, then a thin divider and
+    ''' the window buttons flush in the top-right corner. Empty header space drags the window.
+    ''' </summary>
     Private NotInheritable Class HeaderPanel
         Inherits Panel
+
+        Private ReadOnly _windowButtons As New WindowButtons()
 
         Private _title As String = ""
         Private _subtitle As String = ""
@@ -377,6 +395,17 @@ Public Class MainForm
             DoubleBuffered = True
             SetStyle(ControlStyles.ResizeRedraw, True)
             BackColor = Theme.White
+            Controls.Add(_windowButtons)
+        End Sub
+
+        Protected Overrides Sub OnLayout(e As LayoutEventArgs)
+            MyBase.OnLayout(e)
+            _windowButtons.Location = New Point(Width - _windowButtons.Width, 0)
+        End Sub
+
+        Protected Overrides Sub OnMouseDown(e As MouseEventArgs)
+            MyBase.OnMouseDown(e)
+            TryCast(FindForm(), BorderlessWindow)?.CaptionMouseDown(e)
         End Sub
 
         Public Sub SetTitle(title As String, subtitle As String)
@@ -406,13 +435,16 @@ Public Class MainForm
 
             Dim blockH = Theme.Title.Height + Theme.Label.Height
             Dim top = (Height - blockH) \ 2
-            Dim leftW = Width - pad * 2 - rightW - Theme.Dpi(16)
+            ' Divider just left of the window buttons; the clock block sits left of the divider.
+            Dim dividerX = _windowButtons.Left - Theme.Dpi(16)
+            Dim clockRight = dividerX - Theme.Dpi(20)
+            Dim leftW = clockRight - pad - rightW - Theme.Dpi(16)
             TextRenderer.DrawText(g, _title, Theme.Title, New Rectangle(pad - Theme.Dpi(1), top, leftW, Theme.Title.Height), Theme.Ink,
                                   TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine)
             TextRenderer.DrawText(g, _subtitle, Theme.Label, New Rectangle(pad, top + Theme.Title.Height, leftW, Theme.Label.Height), Theme.Slate,
                                   TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine)
 
-            Dim rx = Width - pad - rightW
+            Dim rx = clockRight - rightW
             Dim rTop = (Height - Theme.BodyBold.Height - Theme.Label.Height) \ 2
             TextRenderer.DrawText(g, time, Theme.BodyBold, New Rectangle(rx, rTop, rightW, Theme.BodyBold.Height), Theme.Ink,
                                   TextFormatFlags.Right Or TextFormatFlags.NoPrefix Or TextFormatFlags.SingleLine)
@@ -420,6 +452,7 @@ Public Class MainForm
                                   TextFormatFlags.Right Or TextFormatFlags.NoPrefix Or TextFormatFlags.SingleLine)
 
             Using p As New Pen(Theme.Mist)
+                g.DrawLine(p, dividerX, rTop, dividerX, rTop + Theme.BodyBold.Height + Theme.Label.Height)
                 g.DrawLine(p, 0, Height - 1, Width, Height - 1)
             End Using
         End Sub

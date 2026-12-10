@@ -60,6 +60,12 @@ Quality, security and ease of use matter as much as features.
 - Data changes that the Dashboard must see raise `AppEvents.RaiseSalesChanged()` (Phase 5 subscribes).
 - Module views with unsaved edits implement `Modules.IGuardedView` (MainForm asks before switching/logging out).
 - Session ends in Program after the shell is disposed; UI code that may outlive it uses `Session.CurrentUserId` (0 = none).
+- Custom title bar (2026-12-10): `MainForm` inherits `UI\BorderlessWindow` (no Windows frame; snap/taskbar styles,
+  maximize = monitor working area via WM_GETMINMAXINFO, 6px resize band incl. an IMessageFilter over child controls,
+  Win11 corners, "Are you sure you want to exit?" in OnFormClosing unless `IsLogoutClose`). Window buttons =
+  `UI\Controls\WindowButtons` at the right end of MainForm's header; header + sidebar brand row call `CaptionMouseDown`.
+  All Win32 lives in `UI\Native.vb`. The close-hover red (`Theme.CloseHover/ClosePressed`) is the one agreed hue.
+  LoginForm still has the standard frame. Regression closes MainForm with `bot.Expect(... "Exit LENSYNC" ...)`.
 
 ---
 

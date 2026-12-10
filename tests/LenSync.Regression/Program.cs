@@ -778,6 +778,7 @@ static class Program
         await Wait(800);
         await LayoutSweep("1366x768");
 
+        bot.Expect("exit question", Bot.Message("Exit LENSYNC", true));   // Close asks "Are you sure you want to exit?"
         main.Close(); main.Dispose(); main = null;
         Auth.SignOut("harness");
     }
@@ -804,6 +805,7 @@ static class Program
             H.Snap(main, "ui-cashier-billing");
             return !H.Field<LsButton>(billing, "_btnVoid").Visible ? "hidden" : "FAIL visible";
         });
+        bot.Expect("exit question", Bot.Message("Exit LENSYNC", true));   // Close asks "Are you sure you want to exit?"
         main.Close(); main.Dispose();
         Auth.SignOut("harness");
     }

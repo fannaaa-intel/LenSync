@@ -30,6 +30,10 @@ Namespace UI
         Public Shared ReadOnly InkDeep As Color = ColorTranslator.FromHtml("#070707")
         Public Shared ReadOnly GlassOnInk As Color = Color.FromArgb(16, Color.White)
         Public Shared ReadOnly GlassBorderOnInk As Color = Color.FromArgb(34, Color.White)
+        ' Window close button: the ONE hue in the app (agreed with the owner 2026-12-10). It is the Windows-standard
+        ' close cue; meaning still comes from the X glyph, the color only confirms it.
+        Public Shared ReadOnly CloseHover As Color = ColorTranslator.FromHtml("#E81123")
+        Public Shared ReadOnly ClosePressed As Color = ColorTranslator.FromHtml("#A50E1A")
 
         ' ---------------------------------------------------------------- typography (Segoe UI only)
         Public Const FontFamilyName As String = "Segoe UI"
@@ -47,6 +51,20 @@ Namespace UI
         Public Shared ReadOnly Button As New Font(FontFamilySemibold, 9.75F, FontStyle.Regular)
         ''' <summary>Sign-in screen headline only (the brand panel's hero text); screens and dialogs use the Title fonts.</summary>
         Public Shared ReadOnly Display As New Font(FontFamilySemibold, 26.0F, FontStyle.Regular)
+        ''' <summary>
+        ''' Window-button glyphs (minimize / maximize / restore / close) from the Windows icon font: Segoe Fluent Icons
+        ''' on Windows 11, Segoe MDL2 Assets on Windows 10. 7.5 pt = the 10 px glyph Windows itself uses at 100%.
+        ''' </summary>
+        Public Shared ReadOnly WindowGlyph As New Font(IconFontFamily(), 7.5F, FontStyle.Regular)
+
+        Private Shared Function IconFontFamily() As String
+            Using fonts As New System.Drawing.Text.InstalledFontCollection()
+                For Each name In {"Segoe Fluent Icons", "Segoe MDL2 Assets"}
+                    If fonts.Families.Any(Function(f) f.Name = name) Then Return name
+                Next
+            End Using
+            Return "Segoe MDL2 Assets"
+        End Function
 
         ''' <summary>Printed documents (receipts, reports): point sizes for paper, same single typeface.</summary>
         Public NotInheritable Class Print

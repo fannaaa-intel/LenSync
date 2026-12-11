@@ -105,28 +105,37 @@ the content panel (with a short fade/slide). No separate windows for modules; di
 
 ## Business decisions (agreed defaults)
 
-1. **Bookings (inside Add Service — no separate Bookings nav):** the Add Service module handles bookings
-   (customer name, contact no., email, package, schedule date/time, downpayment, notes, status) as well as
-   billing. Status: `Pending` → `Unpaid` (shoot done, awaiting billing) → `Paid`; `Pending`/`Unpaid` → `Cancelled`
-   (reason required); `Unpaid` → `Voided` (bill voided in Billing before payment, reason required, VOID_SALE).
-   The reason/by/at go to `bookings.closed_reason/closed_by/closed_at` and show in the Bookings Cancelled/Voided lists.
-   Billing works on bookings with status `Unpaid`.
-   Keep the `bookings` table generic so an external booking system could write to it later.
-   **From 2026-12 LENSYNC is billing-only** (bookings come from a separate booking system; see `docs/REVISIONS-2026-12.md`).
+1. **Bookings — LENSYNC is billing-only (2026-12):** bookings are created, scheduled and cancelled by a separate
+   booking system that writes to the shared `bookings` table (full integration = next phase). LENSYNC never creates,
+   edits or cancels a booking; the Add Service > Bookings tab only lists, searches, records a downpayment, shows
+   History and starts a bill. Statuses (DB): `Pending` (booking system; never shown or billable in LENSYNC) →
+   `Approved` (ready to bill; replaced `Unpaid`) → `Paid`; `Approved` → `Voided` (bill voided in Billing before payment,
+   reason required, VOID_SALE); `Cancelled` = old/booking-system rows, read-only. Reason/by/at live in
+   `bookings.closed_reason/closed_by/closed_at`. On screen the status is payment-based (`Booking.DisplayStatus`):
+   Needs downpayment / Downpaid / Fully paid / Voided / Cancelled; filters Open · Fully paid · Voided · Cancelled · All.
+   `bookings.source` = `Booking system` (default) or `Walk-in` (Billing > "Walk-in bill": name, contact, package →
+   Approved booking, bill opens right away). Billing works only on `Approved` bookings. Keep `bookings` generic.
 2. **Standalone system, integration-ready:** own users/roles; access is controlled per **module permission**.
 3. **One studio per installation.** Business name, address, contact, logo, owner signature live in `settings`.
    No `studio_id` columns.
-4. **Pricing:** admin maintains **packages** (name, inclusions, price) in Settings. Extras are "Other" lines with a
-   manual description and price (suggested from past bills). Add-ons were removed 2026-12 (table kept for old receipts).
+4. **Pricing:** admin maintains **packages** (name, inclusions, price) in Settings > Packages; the receipt prints the
+   package's inclusions under its line (max 2 lines). Extras are **Other** lines (Other item...) with a manual
+   description and price; the description suggests past extras (completed Other + old Addon lines, last price,
+   still editable). **Add-ons were removed 2026-12:** no Settings tab, no picker, new bills refuse `Addon` lines; the
+   `addons` table and old `Addon` lines stay so old receipts and reports still display and add up (reports show them
+   under "Other items").
    **Discount:** fixed amount or percent, reason required, written to audit log.
 5. **Downpayment** is recorded on the booking. Add Service bills the **full remaining balance** (no installments).
    `Tax = (Σ items − discount) × tax rate` (rounded to the centavo); `Total = Σ items − discount + tax`;
    `Balance due = Total − downpayment`; `Change = Tendered − Balance due`. Tax rate: `settings.tax_rate` (percent,
    default 6, 0 = no tax line), edited in Settings > Studio; stored per sale in `transactions.tax_rate/tax_amount`.
-6. **Payment methods:** stored `Cash`, `GCash`, `Maya`; on screen **Cash | E-Payment** (E-Payment then GCash / Maya),
-   shown as "E-Payment (GCash) · Ref 1234" (`PaymentMethods.Label/Describe`). E-wallets require a **reference number**
-   (no API integration — the thesis delimitation excludes online banking/credit-card integration). For e-wallets,
-   tendered = balance, change = 0. Downpayment date: `bookings.downpayment_at` (older rows fall back to created_at).
+6. **Payment methods:** stored `Cash`, `GCash`, `Maya` (no data migration); on screen **Cash | E-Payment** — choosing
+   E-Payment shows the provider (GCash / Maya) and a required **reference number**, both on the bill and in Record
+   downpayment. Shown as "E-Payment (GCash) · Ref 1234" (`PaymentMethods.Label/Describe`); narrow columns show the
+   provider only. No API integration (the thesis delimitation excludes online banking/credit-card integration). For
+   e-wallets, tendered = balance, change = 0. A downpayment (one per booking, ≤ package price) is recorded in Add
+   Service > Bookings (`BookingAdmin.RecordDownpayment`, audit DOWNPAYMENT) with `bookings.downpayment_at` (older rows
+   fall back to created_at). Bill dialog and receipt show a "Terms of payment" block (downpayment + balance).
 7. **Printing:** regular printer, short bond. Invoice = one receipt per page, 5.5" wide and only as tall as its content
    (≤ half letter; `InvoicePrinter.PageHeightFor`); reports = letter (8.5" × 11").
    User picks the printer via PrintDialog; the printer name is recorded.
@@ -314,7 +323,7 @@ CHECK constraints on statuses/methods/amounts. Status/method columns are `VARCHA
   kept as the brand image) is embedded: `Assets\lensync-logo.png` + `Assets\lensync.ico` (exe/window icon) via `UI\Brand`.
   Cashier = POS (confirmed with the user): bookings (new/edit/cancel with reason) + billing + payment + receipt, all under
   ADD_SERVICE; only void needs VOID_SALE. Open idea: rule for cancelling a booking that has a downpayment.
-- [ ] **Phase 8 – Panel revisions (2026-12):** spec in `docs/REVISIONS-2026-12.md`
+- [x] **Phase 8 – Panel revisions (2026-12):** spec in `docs/REVISIONS-2026-12.md`
   - [x] Quick UI fixes (items 5, 15, 19: Billing header = booking no. in TitleLarge; PagePreview pill removed, "Ctrl + scroll to zoom" tag top-right; `LsDialog.ConfirmDiscard` = keep option primary/first/focused, used by Billing cancel, tab-leave, deactivate user/package, shoot-not-due)
   - [x] Payments and receipt (items 9, 10, 12; existing DBs: run `database/migrations/2026-12_panel-revisions.sql`
     once — later Phase 8 steps append to it). BillingDialog: Cash | E-Payment + provider, "Terms of payment" block
@@ -354,7 +363,13 @@ CHECK constraints on statuses/methods/amounts. Status/method columns are `VARCHA
     code stays on the card), hint under Role in UserDialog. Fonts: Body/Label 11/10 pt, page title 18, module title 22,
     TitleLarge 24, new `Theme.Tab`/`TabBold` (12, LsTabs) and `Theme.Section` (13, Dashboard card titles).
     Regression 91/91 incl. L90-L96, U22-U24.
-  - [ ] Regression and docs
+  - [x] Regression and docs (2026-12-11): harness covers every Phase 8 item — Approved-only lists (L11, L21), payment
+    status text (L11b), walk-in (L11e, U08b/c), downpayment (L11c/d, U05/U06), history (L11f, U07), E-Payment ref on
+    the bill (L22), Addon lines refused + no Add-ons tab (L23, U25), Other item suggestions (L24), receipt with
+    inclusions ≤ half letter unclamped (L25), signatures after the last table (L26), Balance tile (L14, U01b), report
+    preview window and no number on Close (U17b/c), admin code + password fallback (L90-L96, U22-U24), Keep before
+    Discard (U19, U26). **103/103 pass**, layout sweep clean at 1032x640 and 1366x768. Manual sections/screenshots to update:
+    `docs/MANUAL-UPDATES-2026-12.md` (docs/LENSYNC-User-Manual.docx not rewritten yet; do it only when asked).
 
 ## Default seed login (development only)
 

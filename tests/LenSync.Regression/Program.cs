@@ -546,6 +546,90 @@ static class Program
             return h1 < 450 && h12 <= 612 && h12 > h1 ? $"1 line {h1}pt, 12 lines+everything {h12}pt" : $"FAIL {h1} / {h12}";
         });
 
+        // ---- Phase 8 (docs/REVISIONS-2026-12.md)
+        H.Try("L21", "FS", "Approved only: Open and Billing lists hold only Approved bookings (not Pending/Paid/Voided/Cancelled)", () =>
+        {
+            var open = BookingAdmin.List(BookingFilter.Open); var bill = Billing.ListApproved();
+            var bad = open.Concat(bill).Where(b => b.Status != BookingStatus.Approved).Select(b => b.BookingNo + ":" + b.Status).ToList();
+            return bad.Count == 0 && bill.Count > 0 ? $"{open.Count} open, {bill.Count} to bill" : "FAIL " + string.Join(", ", bad);
+        });
+        H.Try("L22", "REL", "E-Payment on the bill needs a reference no. (GCash/Maya); Cash doesn't; e-wallet tendered = balance", () =>
+        {
+            var noRef = Billing.PaymentProblems("GCash", "", 1000m, 1000m);
+            var mayaNoRef = Billing.PaymentProblems("Maya", "  ", 1000m, 1000m);
+            var withRef = Billing.PaymentProblems("GCash", "GC12345678", 1000m, 1000m);
+            var cash = Billing.PaymentProblems("Cash", "", 1000m, 1000m);
+            var label = PaymentMethods.Label("GCash");
+            return !noRef.Ok && !mayaNoRef.Ok && withRef.Ok && cash.Ok && label == "E-Payment (GCash)"
+                ? noRef.Errors[0].Value + " | label " + label : $"FAIL noRef {noRef.Ok} maya {mayaNoRef.Ok} ref {withRef.Ok} cash {cash.Ok} label '{label}'";
+        });
+        H.Try("L23", "SEC", "add-ons removed: a new bill with an Addon line is refused (server check)", () =>
+        {
+            var b = Billing.ListApproved().First();
+            var start = Billing.StartBill(b.Id);
+            var lines = Billing.InitialLines(start.Booking);
+            lines.Add(new BillLine { ItemType = ItemTypes.Addon, RefId = 1, Description = "Extra print", Qty = 1, UnitPrice = 100m });
+            var t = Billing.Compute(lines, null, start.Booking.Downpayment, start.TaxRate);
+            var r = Billing.CompleteSale(new SaleRequest { BookingId = b.Id, Lines = lines, PaymentMethod = "Cash", AmountTendered = t.BalanceDue, ExpectedBalance = t.BalanceDue });
+            return !r.Ok ? r.Errors[0].Value : "FAIL an Addon line was billed";
+        });
+        H.Try("L24", "FS", "Other item suggestions: a completed Other line comes back in StartBill.PastExtras with its latest price", () =>
+        {
+            var b = Billing.ListApproved().First();
+            var start = Billing.StartBill(b.Id);
+            var lines = Billing.InitialLines(start.Booking);
+            lines.Add(new BillLine { ItemType = ItemTypes.Other, Description = "Rush editing", Qty = 1, UnitPrice = 350m });
+            var t = Billing.Compute(lines, null, start.Booking.Downpayment, start.TaxRate);
+            var r = Billing.CompleteSale(new SaleRequest { BookingId = b.Id, Lines = lines, PaymentMethod = "Cash", AmountTendered = t.BalanceDue, ExpectedBalance = t.BalanceDue });
+            if (!r.Ok) return "FAIL sale " + r.Errors[0].Value;
+            var next = Billing.StartBill(Billing.ListApproved().First().Id);
+            var hit = next.PastExtras.FirstOrDefault(x => x.Name == "Rush editing");
+            return hit != null && hit.Price == 350m ? $"{next.PastExtras.Count} suggestions, Rush editing ₱350" : "FAIL " + string.Join(", ", next.PastExtras.Select(x => x.Name));
+        });
+        H.Try("L25", "FS", "receipt worst case (12 lines, package inclusions, discount, logo) fits half letter (unclamped)", () =>
+        {
+            var r = Billing.LoadReceipt((int)H.Dec("SELECT MIN(id) FROM transactions"));
+            var pkgLine = r.Lines.First(l => l.ItemType == ItemTypes.Package);
+            pkgLine.Inclusions = string.Join(", ", Enumerable.Repeat("1 hour session, 20 edited photos, 2 outfits, 8x10 print, online gallery", 3));
+            for (int i = 0; i < 11; i++) r.Lines.Add(new BillLine { ItemType = ItemTypes.Other, Description = "Extra item with a long description " + i, Qty = 99, UnitPrice = 99999m });
+            r.DiscountAmount = 10m; r.DiscountReason = "Loyal customer"; r.DiscountType = "Fixed";
+            var logo = Path.Combine(Path.GetTempPath(), "lensync-test-logo.png");
+            using (var bmp = new Bitmap(400, 200)) { using (var g = Graphics.FromImage(bmp)) g.Clear(Color.Black); bmp.Save(logo); }
+            r.LogoPath = logo;
+            float bottom;
+            using (var bmp = new Bitmap(1, 1)) using (var g = Graphics.FromImage(bmp))
+            {
+                g.PageUnit = GraphicsUnit.Point;
+                bottom = LenSync.Printing.InvoicePrinter.Render(g, r, 10000f);   // tall page: nothing is cut, so this is the real need
+            }
+            var withoutInc = Billing.LoadReceipt((int)H.Dec("SELECT MIN(id) FROM transactions"));
+            var h1 = LenSync.Printing.InvoicePrinter.PageHeightFor(withoutInc);
+            return bottom <= LenSync.Printing.InvoicePrinter.MaxPageHeightPt - 6 ? $"worst case ends at {bottom:0}pt of 612 (1 line: {h1}pt)" : $"FAIL content ends at {bottom:0}pt";
+        });
+        H.Try("L26", "FS", "report signatures follow the last table: short report = right after it on page 1; always inside the content area", () =>
+        {
+            var problems = new List<string>();
+            var data = ReportService.Build(ReportTypes.All.First(), DateTime.Today.AddDays(-2), DateTime.Today);
+            float shortY;
+            using (var p = new LenSync.Printing.ReportPrinter(data)) { shortY = (float)H.Field(p, "_y"); if (p.PageCount != 1) problems.Add("short report pages " + p.PageCount); }
+            if (shortY > 450) problems.Add($"short report signature at {shortY:0}pt (pinned to the bottom?)");
+            // Grow the table row by row: the signature block (70pt) must always fit above the footer.
+            const float contentBottom = 792f - 30f - 78f - 10f;
+            var table = data.Tables.Last();
+            int pagesSeen = 1;
+            for (int n = 0; n < 90; n++)
+            {
+                table.AddRow(false, Enumerable.Repeat("x", table.Columns.Count).ToArray());
+                using (var p = new LenSync.Printing.ReportPrinter(data))
+                {
+                    var y = (float)H.Field(p, "_y");
+                    if (y + 6 + 70 > contentBottom + 0.5f) problems.Add($"{n} rows: signature at {y:0} overflows");
+                    pagesSeen = Math.Max(pagesSeen, p.PageCount);
+                }
+            }
+            return problems.Count == 0 && pagesSeen >= 2 ? $"short report: signature at {shortY + 6:0}pt; up to {pagesSeen} pages ok" : "FAIL " + string.Join("; ", problems.Take(3));
+        });
+
         // ---- data for the UI part: one booking per flow, created here so the flows never depend on each other
         var pkg = BookingAdmin.ActivePackages().First(p => p.Name == "Family Portrait");
         // Approved bookings arrive from the booking system; here they are made as walk-ins (+ a downpayment).
@@ -687,6 +771,14 @@ static class Program
             var tiles = H.Tree(dash).OfType<StatTile>().Where(t => t.Visible).Select(t => t.Text).ToList();
             H.Snap(main, "ui-dashboard-daily");
             return tiles.SequenceEqual(new[] { "Today's revenue", "Shoots today", "Balance" }) ? string.Join(", ", tiles) : "FAIL " + string.Join(", ", tiles);
+        });
+        H.Try("U01b", "FS", "Balance tile shows Σ(package price − downpayment) of Approved bookings and the booking count", () =>
+        {
+            var expect = LenSync.Data.DashboardRepository.OpenBalance();
+            var tile = H.Tree(dash).OfType<StatTile>().First(t => t.Text == "Balance");
+            var value = (decimal)H.Field(tile, "_value");
+            return value == expect.Item2 && tile.Note.StartsWith(expect.Item1.ToString())
+                ? $"₱{value:#,##0.00} · {tile.Note}" : $"FAIL tile {value} '{tile.Note}' expected {expect.Item2} / {expect.Item1}";
         });
         var period = H.Field<LsSelect>(dash, "_period");
         foreach (var (i, name, bars) in new[] { (1, "Weekly", 8), (2, "Monthly", 6), (0, "Daily", 7) })
@@ -947,6 +1039,24 @@ static class Program
             var names = tabs.Cast<object>().Select(o => o.ToString()).ToList();
             return names.SequenceEqual(new[] { "Create report", "History" }) ? string.Join(", ", names) : "FAIL " + string.Join(", ", names);
         });
+        // Print report opens the big preview window first (#16); closing it prints nothing.
+        var reportsBefore = H.Dec("SELECT COUNT(*) FROM report_logs");
+        bot.Expect("report preview window", f =>
+        {
+            if (f.GetType().Name != "ReportPreviewDialog") return false;
+            H.Snap(f, "ui-report-preview");
+            var label = H.Field<Label>(f, "_pageLabel").Text;
+            var prev = H.Field<LsButton>(f, "_btnPrev");
+            var primary = H.Field<LsButton>(f, "PrimaryButton").Text;
+            H.Check("U17b", "USA", "Print report opens the preview window: Page 1 of N, Previous off, Print report / Close",
+                label.StartsWith("Page 1 of") && !prev.Enabled && primary == "Print report" && f.Width >= 600,
+                $"'{label}', prev {prev.Enabled}, '{primary}', {f.Width}x{f.Height}");
+            H.ClickLater(H.Field<Control>(f, "SecondaryButton"));
+            return true;
+        });
+        H.ClickLater(H.Field<LsButton>(create, "_btnPrint"));
+        await WaitFor(() => bot.Pending == 0, 10000); await Wait(800);
+        H.Check("U17c", "SEC", "closing the preview issues no report number", H.Dec("SELECT COUNT(*) FROM report_logs") == reportsBefore);
         var history = await OpenPage<HistoryPage>(Permissions.Reports, 1);
         H.Snap(main, "ui-reports-history");
 
@@ -958,6 +1068,24 @@ static class Program
             var tax = H.Field<Control>(studio, "_txtTax"); var contact = H.Field<Control>(studio, "_txtContact");
             return tax.Text == "6" && tax.Top == contact.Top && tax.Left > contact.Right && tax.Bottom < studio.ClientSize.Height ? "ok" : $"FAIL text '{tax.Text}' tax {tax.Bounds} contact {contact.Bounds}";
         });
+        H.Try("U25", "USA", "Settings has no Add-ons tab (Users, Roles & access, Packages, Studio, Email)", () =>
+        {
+            var view = H.Field<Control>(main, "_current");
+            var tabs = (System.Collections.IList)H.Field(H.Field<Control>(view, "_tabs"), "_items");
+            var names = tabs.Cast<object>().Select(o => o.ToString()).ToList();
+            return names.SequenceEqual(new[] { "Users", "Roles & access", "Packages", "Studio", "Email" }) ? string.Join(", ", names) : "FAIL " + string.Join(", ", names);
+        });
+        // Keep before Discard (#19): the keep option is the primary, first and focused button; choosing it returns False.
+        bot.Expect("keep/discard confirm", Bot.Message("Discard this bill?", false, f =>
+        {
+            H.Snap(f, "ui-confirm-discard");
+            var keep = H.Field<LsButton>(f, "_no"); var discard = H.Field<LsButton>(f, "_yes");
+            H.Check("U26", "USA", "ConfirmDiscard: 'Keep editing' is primary, left of Discard and focused",
+                keep.Text == "Keep editing" && discard.Text == "Discard" && keep.Kind == ButtonVariant.Primary && keep.Left < discard.Left && keep.Focused,
+                $"{keep.Text}({keep.Kind}) / {discard.Text}({discard.Kind}); focused {(keep.Focused ? "keep" : discard.Focused ? "discard" : "none")}");
+        }));
+        var discarded = LenSync.UI.Dialogs.LsDialog.ConfirmDiscard("Your changes to this bill will be lost.", "Discard this bill?");
+        H.Check("U26b", "FS", "choosing Keep editing returns False (nothing discarded)", !discarded);
 
         var users = await OpenPage<UsersPage>(Permissions.Settings, 0);
         var ugrid = H.Field<LsGrid>(users, "_grid");

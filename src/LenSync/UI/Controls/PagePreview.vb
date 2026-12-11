@@ -129,6 +129,12 @@ Namespace UI.Controls
             End Set
         End Property
 
+        ''' <summary>
+        ''' When True, scrolling past the bottom of a page goes on to the top of the next one (and past the top back
+        ''' to the bottom of the previous one), so the wheel reads through the whole document.
+        ''' </summary>
+        Public Property WheelTurnsPages As Boolean
+
         ''' <summary>Redraws the pages (e.g. after the document was issued and its footer changed).</summary>
         Public Sub RefreshPages()
             DropBitmap()
@@ -440,6 +446,14 @@ Namespace UI.Controls
                 If e.Delta > 0 Then ZoomIn(e.Location) Else ZoomOut(e.Location)
             ElseIf (ModifierKeys And Keys.Shift) = Keys.Shift Then
                 ScrollXBy(-Math.Sign(e.Delta) * Theme.Dpi(90))
+            ElseIf WheelTurnsPages AndAlso e.Delta < 0 AndAlso _scroll >= MaxScroll AndAlso _index < _pageCount - 1 Then
+                PageIndex += 1
+            ElseIf WheelTurnsPages AndAlso e.Delta > 0 AndAlso _scroll <= 0 AndAlso _index > 0 Then
+                PageIndex -= 1
+                ' Arrive at the bottom of the previous page, where reading left off.
+                _scroll = MaxScroll
+                _scrollTo = _scroll
+                Invalidate()
             Else
                 ScrollBy(-Math.Sign(e.Delta) * Theme.Dpi(90))
             End If

@@ -30,7 +30,10 @@ Namespace Models
         Public Property Buckets As New List(Of SalesBucket)
         Public Property Today As New SalesBucket()
         Public Property Yesterday As New SalesBucket()
-        Public Property AwaitingPayment As Integer
+        ''' <summary>Approved bookings not yet paid.</summary>
+        Public Property OpenBookings As Integer
+        ''' <summary>Pesos still owed on them (package price - downpayment).</summary>
+        Public Property Balance As Decimal
         Public Property Schedule As New List(Of Booking)
         Public Property Recent As New List(Of SaleSummary)
         Public Property LoadedAt As DateTime

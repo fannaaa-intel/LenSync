@@ -16,8 +16,9 @@ Namespace Modules.Reports
     ''' <summary>
     ''' Reports > Create report: the filters (report, period, from, to) in one row at the top, the letter pages exactly
     ''' as they will print filling the space below, and the print bar (summary, page buttons, "Print report") under the
-    ''' preview. Every print gets a new report no. Right before printing the report is rebuilt; if the sales changed
-    ''' since the preview, the preview updates and nothing prints.
+    ''' preview. "Print report" opens the large preview window (ReportPreviewDialog); printing starts there. Every
+    ''' print gets a new report no. Right before printing the report is rebuilt; if the sales changed since the
+    ''' preview, both previews update and nothing prints.
     ''' </summary>
     Public Class CreateReportPage
         Inherits ModulePage
@@ -294,47 +295,64 @@ Namespace Modules.Reports
         End Sub
 
         ' ---------------------------------------------------------------- print
+        ''' <summary>"Print report": the full preview window; printing runs from its Print button (PrintFromPreviewAsync).</summary>
         Private Async Function PrintAsync() As Task
-            Dim shown = _data
-            If shown Is Nothing OrElse _printing OrElse _loading Then Return
+            If _data Is Nothing OrElse _printer Is Nothing OrElse _printing OrElse _loading Then Return
             _printing = True
             UpdateUi()
             Try
-                Dim type = shown.Type, fromDay = shown.DateFrom, toDay = shown.DateTo
-                ' Rebuild from the records right now: what prints must be what the preview showed.
-                Dim fresh = Await RunAsync(Function() ReportService.Build(type, fromDay, toDay), "Preparing report for printing")
-                If fresh Is Nothing OrElse IsDisposed Then Return
-                If ReportService.ComputeHash(fresh) <> ReportService.ComputeHash(shown) Then
-                    ShowData(fresh, keepPage:=True)
-                    LsDialog.Info("The sales for this period changed after the preview was made (a sale was saved or voided). " &
-                                  "The preview now shows the latest figures. Check it, then click Print report again.", "Preview updated")
-                    Return
-                End If
-
-                Dim settings = ReportPrinter.ChoosePrinter(FindForm())
-                If settings Is Nothing Then Return
-                Dim printerName = settings.PrinterName
-                Dim issued = Await RunAsync(Function()
-                                                ReportService.Issue(fresh, printerName)
-                                                Return True
-                                            End Function, "Issuing report")
-                If Not issued OrElse IsDisposed Then Return
-                ShowData(fresh, keepPage:=True)
-
-                Try
-                    _printer.Print(settings)
-                Catch ex As Exception
-                    AppLog.Write(ex, "Printing report " & fresh.ReportNo)
-                    LsDialog.Error($"{fresh.ReportNo} was recorded, but the printer reported a problem, so the paper may not have printed. " &
-                                   "Check that the printer is on and connected, then click Print report again (the new copy gets a new report no.).",
-                                   "Printing failed")
-                    Return
-                End Try
-                Toast.Show($"{fresh.ReportNo} sent to {printerName}.", ToastKind.Success)
+                Await Task.Yield()   ' let the button finish its click before the modal window opens
+                If IsDisposed OrElse _printer Is Nothing Then Return
+                Using dlg As New ReportPreviewDialog(_printer, AddressOf PrintFromPreviewAsync)
+                    dlg.ShowCard(FindForm())
+                End Using
             Finally
                 _printing = False
                 If Not IsDisposed Then UpdateUi()
             End Try
+        End Function
+
+        ''' <summary>
+        ''' Print button of the preview window. Returns True when the window may close (printed), False to keep it open
+        ''' (printer picker cancelled, figures changed and the preview was updated, or an error).
+        ''' </summary>
+        Private Async Function PrintFromPreviewAsync(dlg As ReportPreviewDialog) As Task(Of Boolean)
+            Dim shown = _data
+            If shown Is Nothing OrElse IsDisposed Then Return False
+            Dim type = shown.Type, fromDay = shown.DateFrom, toDay = shown.DateTo
+            ' Rebuild from the records right now: what prints must be what the preview showed.
+            Dim fresh = Await RunAsync(Function() ReportService.Build(type, fromDay, toDay), "Preparing report for printing")
+            If fresh Is Nothing OrElse IsDisposed Then Return False
+            If ReportService.ComputeHash(fresh) <> ReportService.ComputeHash(shown) Then
+                ShowData(fresh, keepPage:=True)
+                dlg.ShowPrinter(_printer)   ' the old printer was just disposed
+                LsDialog.Info("The sales for this period changed after the preview was made (a sale was saved or voided). " &
+                              "The preview now shows the latest figures. Check it, then click Print report again.", "Preview updated")
+                Return False
+            End If
+
+            Dim settings = ReportPrinter.ChoosePrinter(dlg)
+            If settings Is Nothing Then Return False
+            Dim printerName = settings.PrinterName
+            Dim issued = Await RunAsync(Function()
+                                            ReportService.Issue(fresh, printerName)
+                                            Return True
+                                        End Function, "Issuing report")
+            If Not issued OrElse IsDisposed Then Return False
+            ShowData(fresh, keepPage:=True)
+            dlg.ShowPrinter(_printer)   ' now with the report no. in the footer
+
+            Try
+                _printer.Print(settings)
+            Catch ex As Exception
+                AppLog.Write(ex, "Printing report " & fresh.ReportNo)
+                LsDialog.Error($"{fresh.ReportNo} was recorded, but the printer reported a problem, so the paper may not have printed. " &
+                               "Check that the printer is on and connected, then click Print report again (the new copy gets a new report no.).",
+                               "Printing failed")
+                Return False
+            End Try
+            Toast.Show($"{fresh.ReportNo} sent to {printerName}.", ToastKind.Success)
+            Return True
         End Function
 
         ' ---------------------------------------------------------------- layout

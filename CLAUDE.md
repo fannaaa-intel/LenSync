@@ -338,7 +338,12 @@ CHECK constraints on statuses/methods/amounts. Status/method columns are `VARCHA
     squeezed below their header and on clipped status pills (`GridProblems`). LsGrid: status columns size to their widest
     pill (never fill); `AddTextColumn(..., fitContent:=True)` for IDs/amounts that must never be cut (booking no., receipt
     no., money). Dashboard "Today's schedule" rows are two-line (name over time) so the pill always fits.
-  - [ ] Dashboard and reports
+  - [x] Dashboard and reports (items 13, 14, 16): "Balance" tile = Σ(package price − downpayment) on Approved bookings
+    (`DashboardRepository.OpenBalance`, note "n bookings", click -> Add Service > Bookings). "Print report" opens
+    `Forms\ReportPreviewDialog` (PagePreview with `WheelTurnsPages`, Previous/Next, Page n of N, Print report/Close);
+    its Print runs `CreateReportPage.PrintFromPreviewAsync` (rebuild + hash compare -> printer -> Issue -> print) and
+    calls `dlg.ShowPrinter` after every ShowData (the old ReportPrinter is disposed). Report signatures follow the
+    last table (new page only if they don't fit); the owner's signature scales up/down into its box, aspect kept.
   - [ ] Admin code and larger type
   - [ ] Regression and docs
 

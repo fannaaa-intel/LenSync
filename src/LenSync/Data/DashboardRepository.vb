@@ -37,9 +37,16 @@ Namespace Data
             Return days
         End Function
 
-        ''' <summary>Approved bookings waiting for payment.</summary>
-        Public Shared Function CountAwaitingPayment() As Integer
-            Return Db.Scalar(Of Integer)("SELECT COUNT(*) FROM bookings WHERE is_active = 1 AND status = 'Approved'")
+        ''' <summary>
+        ''' Approved bookings not yet paid: how many, and the pesos still owed on them (package price - downpayment,
+        ''' never below zero; a booking without a package owes nothing until it is billed).
+        ''' </summary>
+        Public Shared Function OpenBalance() As Tuple(Of Integer, Decimal)
+            Const sql As String =
+                "SELECT COUNT(*) AS n, IFNULL(SUM(GREATEST(IFNULL(p.price, 0) - b.downpayment, 0)), 0) AS owed " &
+                "FROM bookings b LEFT JOIN packages p ON p.id = b.package_id WHERE b.is_active = 1 AND b.status = 'Approved'"
+            Dim r = Db.Query(sql).Rows(0)
+            Return Tuple.Create(Convert.ToInt32(r("n")), Convert.ToDecimal(r("owed")))
         End Function
 
     End Class

@@ -13,7 +13,7 @@ Imports LenSync.UI.Dialogs
 Namespace Modules
 
     ''' <summary>
-    ''' Dashboard: three headline tiles (today's revenue, shoots today, awaiting payment), the sales chart with a
+    ''' Dashboard: three headline tiles (today's revenue, shoots today, balance), the sales chart with a
     ''' Daily / Weekly / Monthly filter, recent receipts and today's schedule. Refreshes after any sale/booking change
     ''' (AppEvents.SalesChanged) and every minute. Users with Add Service can click through to the related tab or
     ''' receipt; others see it read-only.
@@ -27,7 +27,8 @@ Namespace Modules
         ' "Revenue": the total of the receipts issued today (downpayment included), voided ones never counted.
         Private ReadOnly _tileSales As New StatTile() With {.Text = "Today's revenue", .IsMoney = True}
         Private ReadOnly _tileShoots As New StatTile() With {.Text = "Shoots today"}
-        Private ReadOnly _tileAwaiting As New StatTile() With {.Text = "Awaiting payment"}
+        ' "Balance": what customers still owe on approved bookings (package price - downpayment).
+        Private ReadOnly _tileBalance As New StatTile() With {.Text = "Balance", .IsMoney = True}
         Private ReadOnly _chart As New SalesChart()
         Private ReadOnly _period As New LsSelect()
         Private ReadOnly _recent As New LsGrid()
@@ -49,7 +50,7 @@ Namespace Modules
             DoubleBuffered = True
             SetStyle(ControlStyles.ResizeRedraw, True)
 
-            Dim tabs = {Tuple.Create(_tileSales, 2), Tuple.Create(_tileShoots, 0), Tuple.Create(_tileAwaiting, 1)}
+            Dim tabs = {Tuple.Create(_tileSales, 2), Tuple.Create(_tileShoots, 0), Tuple.Create(_tileBalance, 0)}
             For Each t In tabs
                 Dim tab = t.Item2
                 t.Item1.Clickable = _canOpen
@@ -161,8 +162,9 @@ Namespace Modules
             _tileShoots.SetValue(snap.Schedule.Count)
             _tileShoots.Note = If(snap.Schedule.Count = 0, "Nothing scheduled",
                                   If(snap.ShootsToBill > 0, $"{snap.ShootsToBill} still to bill", "All paid"))
-            _tileAwaiting.SetValue(snap.AwaitingPayment)
-            _tileAwaiting.Note = If(snap.AwaitingPayment = 0, "Every approved booking is paid", "Approved bookings not yet paid")
+            _tileBalance.SetValue(snap.Balance)
+            _tileBalance.Note = If(snap.OpenBookings = 0, "No open bookings",
+                                   $"{snap.OpenBookings:#,##0} booking{If(snap.OpenBookings = 1, "", "s")}")
 
             _chart.SetBuckets(snap.Buckets, snap.Period, snap.LoadedAt.Date)
 
@@ -260,7 +262,7 @@ Namespace Modules
             Dim tileH = Theme.Dpi(112)
             Dim tileW = Math.Max(0, (Width - m * 2 - gap * 2) \ 3)
             Dim x = m
-            For Each t In {_tileSales, _tileShoots, _tileAwaiting}
+            For Each t In {_tileSales, _tileShoots, _tileBalance}
                 t.Bounds = New Rectangle(x, top, tileW, tileH)
                 x += tileW + gap
             Next

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Diagnostics;
@@ -407,12 +407,13 @@ static class Program
             }
             return (ok ? "" : "FAIL ") + string.Join("; ", parts) + $"; today {todayTotal}";
         });
-        H.Try("L14", "FS", "Awaiting payment = Approved bookings; voided/cancelled/pending not on today's schedule", () =>
+        H.Try("L14", "FS", "Balance = package price - downpayment on Approved bookings; voided/cancelled/pending not on today's schedule", () =>
         {
             var s = DashboardService.Load(SalesPeriod.Daily);
-            var unpaid = (int)H.Dec("SELECT COUNT(*) FROM bookings WHERE status='Approved'");
+            var unpaid = (int)H.Dec("SELECT COUNT(*) FROM bookings WHERE status='Approved' AND is_active=1");
+            var owed = H.Dec("SELECT IFNULL(SUM(GREATEST(IFNULL(p.price,0) - b.downpayment, 0)),0) FROM bookings b LEFT JOIN packages p ON p.id=b.package_id WHERE b.status='Approved' AND b.is_active=1");
             var voidedToday = s.Schedule.Any(b => b.Status == "Voided" || b.Status == "Cancelled" || b.Status == "Pending");
-            return s.AwaitingPayment == unpaid && !voidedToday ? $"awaiting {s.AwaitingPayment}, schedule {s.Schedule.Count}" : $"FAIL awaiting {s.AwaitingPayment} vs {unpaid}, voided on schedule {voidedToday}";
+            return s.OpenBookings == unpaid && s.Balance == owed && !voidedToday ? $"open {s.OpenBookings}, balance {s.Balance}, schedule {s.Schedule.Count}" : $"FAIL open {s.OpenBookings} vs {unpaid}, balance {s.Balance} vs {owed}, voided on schedule {voidedToday}";
         });
 
         // ---- reports (tax + voided bills, verify removed)
@@ -618,11 +619,11 @@ static class Program
         // ---- Dashboard (#6, #8)
         var dash = H.Tree(main).OfType<DashboardView>().FirstOrDefault();
         await WaitFor(() => H.Field(dash, "_snap") != null);
-        H.Try("U01", "USA", "dashboard shows 3 tiles: Today's revenue, Shoots today, Awaiting payment", () =>
+        H.Try("U01", "USA", "dashboard shows 3 tiles: Today's revenue, Shoots today, Balance", () =>
         {
             var tiles = H.Tree(dash).OfType<StatTile>().Where(t => t.Visible).Select(t => t.Text).ToList();
             H.Snap(main, "ui-dashboard-daily");
-            return tiles.SequenceEqual(new[] { "Today's revenue", "Shoots today", "Awaiting payment" }) ? string.Join(", ", tiles) : "FAIL " + string.Join(", ", tiles);
+            return tiles.SequenceEqual(new[] { "Today's revenue", "Shoots today", "Balance" }) ? string.Join(", ", tiles) : "FAIL " + string.Join(", ", tiles);
         });
         var period = H.Field<LsSelect>(dash, "_period");
         foreach (var (i, name, bars) in new[] { (1, "Weekly", 8), (2, "Monthly", 6), (0, "Daily", 7) })

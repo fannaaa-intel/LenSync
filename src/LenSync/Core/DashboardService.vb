@@ -8,7 +8,7 @@ Imports LenSync.Models
 Namespace Core
 
     ''' <summary>
-    ''' Dashboard data: today's revenue and shoots, bookings awaiting payment, recent receipts, and the sales chart
+    ''' Dashboard data: today's revenue and shoots, the balance still owed on approved bookings, recent receipts, and the sales chart
     ''' (Daily = last 7 days, Weekly = last 8 weeks starting Monday, Monthly = last 6 months).
     ''' </summary>
     Public NotInheritable Class DashboardService
@@ -67,12 +67,14 @@ Namespace Core
                     b.Receipts += d.Receipts
                 Next
             Next
+            Dim open = DashboardRepository.OpenBalance()
             Return New DashboardSnapshot With {
                 .Period = period,
                 .Buckets = buckets,
                 .Today = days.Last(),
                 .Yesterday = days(days.Count - 2),
-                .AwaitingPayment = DashboardRepository.CountAwaitingPayment(),
+                .OpenBookings = open.Item1,
+                .Balance = open.Item2,
                 .Schedule = BookingRepository.ListForDay(today),
                 .Recent = TransactionRepository.List(Nothing, RecentCount),
                 .LoadedAt = DateTime.Now}

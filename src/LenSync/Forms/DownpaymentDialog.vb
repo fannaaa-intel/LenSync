@@ -106,7 +106,11 @@ Public Class DownpaymentDialog
     Private Sub FormatAmount(sender As Object, e As EventArgs)
         Dim amount As Decimal
         Dim problem As String = Nothing
-        If _txtAmount.Text.Trim().Length > 0 AndAlso Money.TryParse(_txtAmount.Text, amount, problem) Then _txtAmount.Text = Money.FormatPlain(amount)
+        ' Reformatting changes the text, which would clear a shown error before the user fixed it.
+        If Validator.HasErrors(_txtAmount) Then Return
+        If _txtAmount.Text.Trim().Length = 0 OrElse Not Money.TryParse(_txtAmount.Text, amount, problem) Then Return
+        Dim formatted = Money.FormatPlain(amount)
+        If formatted <> _txtAmount.Text Then _txtAmount.Text = formatted
     End Sub
 
     Protected Overrides Sub OnShown(e As EventArgs)

@@ -334,7 +334,10 @@ CHECK constraints on statuses/methods/amounts. Status/method columns are `VARCHA
     (`Forms\BookingHistoryDialog`, also a click on the status pill; `BookingAdmin.History` from bookings + transactions +
     audit_logs), "Paid via" column. Billing tab: "Walk-in bill" (`Forms\WalkInDialog`, `BookingAdmin.CreateWalkIn`, audit
     WALKIN_CREATE) opens the bill right away. BookingDialog, BookingAdmin.Save/MarkDone/Cancel removed.
-    `tests\LenSync.Regression\Program.cs` still calls the removed APIs: fix it in "Regression and docs".
+    Regression harness ported to billing-only (81/81 pass, 2026-12-11); its layout sweep now also fails on grid columns
+    squeezed below their header and on clipped status pills (`GridProblems`). LsGrid: status columns size to their widest
+    pill (never fill); `AddTextColumn(..., fitContent:=True)` for IDs/amounts that must never be cut (booking no., receipt
+    no., money). Dashboard "Today's schedule" rows are two-line (name over time) so the pill always fits.
   - [ ] Dashboard and reports
   - [ ] Admin code and larger type
   - [ ] Regression and docs

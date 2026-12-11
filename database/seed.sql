@@ -98,6 +98,10 @@ INSERT INTO bookings (booking_no, customer_name, contact_no, customer_email, pac
 -- The one sample cancellation (matched by status: comparing booking_no with CONCAT(@y...) mixes collations).
 UPDATE bookings SET closed_reason = 'Customer rescheduled to next month', closed_by = 1, closed_at = DATE_SUB(NOW(), INTERVAL 6 DAY)
     WHERE status = 'Cancelled';
+-- Bookings from the booking system reached LENSYNC before their downpayments (status history reads in order);
+-- the walk-in was created this morning.
+UPDATE bookings SET created_at = DATE_SUB(NOW(), INTERVAL 14 DAY) WHERE source = 'Booking system';
+UPDATE bookings SET created_at = DATE_FORMAT(NOW(), '%Y-%m-%d 08:30:00') WHERE source = 'Walk-in';
 
 -- Continue numbering after the sample bookings.
 INSERT INTO doc_sequences (doc_type, seq_year, last_no) VALUES ('BK', @y, 9);

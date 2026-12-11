@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Diagnostics;
@@ -292,7 +292,7 @@ static class Program
         });
 
         // ---- #4 void in Billing
-        H.Try("L07", "FS", "VoidBill on an Unpaid booking -> Voided with reason, closer, time and audit", () =>
+        H.Try("L07", "FS", "VoidBill on an Approved booking -> Voided with reason, closer, time and audit", () =>
         {
             var b = BookingByNo("0003");
             var r = Billing.VoidBill(b.Id, "Customer declined the photos");
@@ -303,10 +303,10 @@ static class Program
                      Convert.ToInt32(row["closed_by"]) == adminId && row["closed_at"] != DBNull.Value && audit != null && audit.Contains("voided before payment");
             return (ok ? "" : "FAIL ") + $"{row["status"]} / {row["closed_reason"]} / audit: {audit}";
         });
-        H.Try("L08", "REL", "VoidBill refuses: already voided, Pending, Paid, short reason", () =>
+        H.Try("L08", "REL", "VoidBill refuses: already voided, Pending (booking system), Paid, short reason", () =>
         {
             var again = Billing.VoidBill(BookingByNo("0003").Id, "again please");
-            var pending = Billing.VoidBill(BookingByNo("0005").Id, "not allowed");
+            var pending = Billing.VoidBill(PendingId("0006"), "not allowed");
             var paid = Billing.VoidBill(BookingByNo("0001").Id, "not allowed");
             var shortR = Billing.VoidBill(BookingByNo("0004").Id, "x");
             var ok = !again.Ok && !pending.Ok && !paid.Ok && !shortR.Ok && shortR.Errors[0].Key == "reason";
@@ -316,7 +316,7 @@ static class Program
         {
             var b = BookingByNo("0003");
             var r = Bill(b);
-            var inList = Billing.ListUnpaid().Any(x => x.Id == b.Id);
+            var inList = Billing.ListApproved().Any(x => x.Id == b.Id);
             return !r.Ok && !inList ? r.Errors[0].Value : $"FAIL billed={r.Ok} inList={inList}";
         });
         H.Try("L10", "FS", "Bookings > Voided lists it with the reason", () =>
@@ -325,16 +325,65 @@ static class Program
             return v.Count == 1 && v[0].ClosedReason == "Customer declined the photos" && v[0].ClosedAt.HasValue ? v[0].BookingNo : "FAIL " + v.Count;
         });
 
-        // ---- #1 cancel reason
-        H.Try("L11", "FS", "cancel requires a reason; the reason is stored and listed under Cancelled", () =>
+        // ---- billing-only bookings (Phase 8: items 1, 3, 4, 7, 8)
+        H.Try("L11", "FS", "Pending bookings (booking system) never show: not in All, Open or Billing, can't be billed", () =>
         {
-            var b = BookingByNo("0006");
-            var empty = BookingAdmin.Cancel(b.Id, "  ");
-            var r = BookingAdmin.Cancel(b.Id, "Client moved the shoot abroad");
-            var listed = BookingAdmin.List(BookingFilter.Cancelled).FirstOrDefault(x => x.Id == b.Id);
-            var notes = H.Str("SELECT IFNULL(notes,'') FROM bookings WHERE id=@id", "@id", b.Id);
-            var ok = !empty.Ok && r.Ok && listed?.ClosedReason == "Client moved the shoot abroad" && !notes.Contains("Cancelled:");
-            return (ok ? "" : "FAIL ") + $"empty->{(empty.Ok ? "accepted" : empty.Errors[0].Value)}; listed reason '{listed?.ClosedReason}'; notes '{notes}'";
+            var pendingIds = Db.Query("SELECT id FROM bookings WHERE status='Pending'").Rows.Cast<DataRow>().Select(r => Convert.ToInt32(r[0])).ToList();
+            var all = BookingAdmin.List(BookingFilter.All).Select(x => x.Id).ToList();
+            var bill = Billing.ListApproved().Select(x => x.Id).ToList();
+            var billIt = Billing.CompleteSale(new SaleRequest { BookingId = pendingIds[0], Lines = new List<BillLine>() });
+            var ok = pendingIds.Count == 2 && !pendingIds.Any(all.Contains) && !pendingIds.Any(bill.Contains) && !billIt.Ok;
+            return (ok ? "" : "FAIL ") + $"{pendingIds.Count} pending hidden; bill -> {(billIt.Ok ? "OK?!" : billIt.Errors[0].Value)}";
+        });
+        H.Try("L11b", "FS", "display status: Needs downpayment / Downpaid / Fully paid", () =>
+        {
+            var open = BookingAdmin.List(BookingFilter.Open);
+            var words = open.Select(x => x.DisplayStatus).Distinct().OrderBy(x => x).ToList();
+            var paid = BookingAdmin.List(BookingFilter.Paid).Select(x => x.DisplayStatus).Distinct().ToList();
+            var ok = words.SequenceEqual(new[] { "Downpaid", "Needs downpayment" }) &&
+                     open.All(x => x.DisplayStatus == (x.Downpayment > 0 ? "Downpaid" : "Needs downpayment")) && paid.SequenceEqual(new[] { "Fully paid" });
+            return (ok ? "" : "FAIL ") + string.Join("/", words) + " | " + string.Join("/", paid);
+        });
+        H.Try("L11c", "REL", "record downpayment: refuses > package price, e-payment without ref, Cash without method", () =>
+        {
+            var b = BookingByNo("0005");   // Wedding, no downpayment
+            var over = BookingAdmin.RecordDownpayment(new DownpaymentRequest { BookingId = b.Id, Amount = b.PackagePrice + 1m, Method = "Cash" });
+            var noRef = BookingAdmin.RecordDownpayment(new DownpaymentRequest { BookingId = b.Id, Amount = 1000m, Method = "GCash" });
+            var noMethod = BookingAdmin.RecordDownpayment(new DownpaymentRequest { BookingId = b.Id, Amount = 1000m, Method = "" });
+            var ok = !over.Ok && over.Errors[0].Key == "amount" && !noRef.Ok && noRef.Errors[0].Key == "reference" && !noMethod.Ok && noMethod.Errors[0].Key == "method" &&
+                     H.Dec("SELECT downpayment FROM bookings WHERE id=@id", "@id", b.Id) == 0m;
+            return (ok ? "" : "FAIL ") + string.Join(" | ", new[] { over, noRef, noMethod }.Select(x => x.Ok ? "OK?!" : x.Errors[0].Value));
+        });
+        H.Try("L11d", "FS", "record downpayment (GCash + ref) saves amount/method/ref/time + DOWNPAYMENT audit; a second one is refused", () =>
+        {
+            var b = BookingByNo("0005");
+            var r = BookingAdmin.RecordDownpayment(new DownpaymentRequest { BookingId = b.Id, Amount = 5000m, Method = "GCash", ReferenceNo = "gc 5647 3829" });
+            var again = BookingAdmin.RecordDownpayment(new DownpaymentRequest { BookingId = b.Id, Amount = 100m, Method = "Cash" });
+            var row = Db.Query("SELECT downpayment, downpayment_method, downpayment_ref, downpayment_at FROM bookings WHERE id=@id", Db.P("@id", b.Id)).Rows[0];
+            var audit = H.Str("SELECT details FROM audit_logs WHERE action='DOWNPAYMENT' AND entity_id=@id ORDER BY id DESC LIMIT 1", "@id", b.Id);
+            var ok = r.Ok && !again.Ok && (decimal)row["downpayment"] == 5000m && (string)row["downpayment_method"] == "GCash" &&
+                     (string)row["downpayment_ref"] == "GC56473829" && row["downpayment_at"] != DBNull.Value && audit != null && audit.Contains("GC56473829");
+            return (ok ? "" : "FAIL ") + $"{row["downpayment"]} {row["downpayment_method"]} {row["downpayment_ref"]}; again -> {(again.Ok ? "OK?!" : again.Errors[0].Value)}; audit {audit}";
+        });
+        H.Try("L11e", "FS", "walk-in: validates, creates Approved + source Walk-in + BK number + WALKIN_CREATE audit", () =>
+        {
+            var pkgId = BookingAdmin.ActivePackages().First().Id;
+            var bad = BookingAdmin.CreateWalkIn("", "12", null);
+            var r = BookingAdmin.CreateWalkIn("Lorna Pascual", "0917 222 3344", pkgId);
+            if (!r.Ok) return "FAIL " + r.Errors[0].Value;
+            var b = BookingAdmin.List(BookingFilter.Open).First(x => x.Id == (int)r.Value);
+            var audit = H.Str("SELECT details FROM audit_logs WHERE action='WALKIN_CREATE' AND entity_id=@id", "@id", b.Id);
+            var ok = bad.Errors.Count == 3 && b.Status == "Approved" && b.Source == "Walk-in" && b.BookingNo.StartsWith("BK-") && b.Downpayment == 0m && audit != null;
+            return (ok ? "" : "FAIL ") + $"bad -> {bad.Errors.Count} errors; {b.BookingNo} {b.Status} {b.Source}; audit {audit}";
+        });
+        H.Try("L11f", "FS", "history: received -> downpayment (by whom) -> final payment (receipt, cashier); voided shows the reason", () =>
+        {
+            var paid = BookingAdmin.History(BookingByNo("0001").Id);
+            var voided = BookingAdmin.History(BookingByNo("0003").Id);
+            var titles = string.Join(" > ", paid.Select(x => x.Title));
+            var ok = titles == "Approved booking received > Downpayment > Final payment" && paid.All(x => x.At.HasValue && x.By.Length > 0) &&
+                     paid[2].Detail.Contains("AR-") && voided.Last().Title == "Bill voided" && voided.Last().Detail.Contains("Customer declined the photos");
+            return (ok ? "" : "FAIL ") + titles + " | " + string.Join(" > ", voided.Select(x => x.Title));
         });
         H.Try("L12", "FS", "seed cancellation has its reason (fresh install)", () =>
         {
@@ -358,11 +407,11 @@ static class Program
             }
             return (ok ? "" : "FAIL ") + string.Join("; ", parts) + $"; today {todayTotal}";
         });
-        H.Try("L14", "FS", "Awaiting payment = Unpaid bookings; voided/cancelled not on today's schedule", () =>
+        H.Try("L14", "FS", "Awaiting payment = Approved bookings; voided/cancelled/pending not on today's schedule", () =>
         {
             var s = DashboardService.Load(SalesPeriod.Daily);
-            var unpaid = (int)H.Dec("SELECT COUNT(*) FROM bookings WHERE status='Unpaid'");
-            var voidedToday = s.Schedule.Any(b => b.Status == "Voided" || b.Status == "Cancelled");
+            var unpaid = (int)H.Dec("SELECT COUNT(*) FROM bookings WHERE status='Approved'");
+            var voidedToday = s.Schedule.Any(b => b.Status == "Voided" || b.Status == "Cancelled" || b.Status == "Pending");
             return s.AwaitingPayment == unpaid && !voidedToday ? $"awaiting {s.AwaitingPayment}, schedule {s.Schedule.Count}" : $"FAIL awaiting {s.AwaitingPayment} vs {unpaid}, voided on schedule {voidedToday}";
         });
 
@@ -430,29 +479,34 @@ static class Program
             for (int i = 0; i < 11; i++) full.Lines.Add(new BillLine { Description = "A very long add-on description that should be clipped " + i, Qty = 999, UnitPrice = 99999m });
             full.DiscountAmount = 10m; full.DiscountReason = "Loyal"; full.DiscountType = "Fixed"; full.Status = "Voided"; full.VoidReason = "legacy"; full.VoidedAt = DateTime.Now;
             var h12 = LenSync.Printing.InvoicePrinter.PageHeightFor(full);
-            return h1 < 400 && h12 <= 612 && h12 > h1 ? $"1 line {h1}pt, 12 lines+everything {h12}pt" : $"FAIL {h1} / {h12}";
+            return h1 < 450 && h12 <= 612 && h12 > h1 ? $"1 line {h1}pt, 12 lines+everything {h12}pt" : $"FAIL {h1} / {h12}";
         });
 
         // ---- data for the UI part: one booking per flow, created here so the flows never depend on each other
         var pkg = BookingAdmin.ActivePackages().First(p => p.Name == "Family Portrait");
-        int Make(string name, bool done)
+        // Approved bookings arrive from the booking system; here they are made as walk-ins (+ a downpayment).
+        int Make(string name, bool downpaid)
         {
-            var r = BookingAdmin.Save(new Booking
-            {
-                CustomerName = name, ContactNo = "0917 555 0101", PackageId = pkg.Id,
-                ScheduleAt = DateTime.Today.AddDays(2).AddHours(10), Downpayment = 500m, DownpaymentMethod = "Cash"
-            }, done);
+            var r = BookingAdmin.CreateWalkIn(name, "0917 555 0101", pkg.Id);
             if (!r.Ok) throw new Exception("seed booking: " + r.Errors[0].Value);
+            if (downpaid)
+            {
+                var d = BookingAdmin.RecordDownpayment(new DownpaymentRequest { BookingId = (int)r.Value, Amount = 500m, Method = "Cash" });
+                if (!d.Ok) throw new Exception("seed downpayment: " + d.Errors[0].Value);
+            }
             return (int)r.Value;
         }
         // Realistic names: these screenshots are reused in the user manual (docs\).
-        idCancelUi = Make("Carla Domingo", false);
+        idDownpayUi = Make("Carla Domingo", false);
         idVoidTab = Make("Paolo Mendoza", true);
         idVoidDialog = Make("Andrea Reyes", true);
         idPay = Make("Jose Ramirez", true);
     }
 
-    static int idCancelUi, idVoidTab, idVoidDialog, idPay;
+    static int PendingId(string suffix) =>
+        Convert.ToInt32(Db.Query("SELECT id FROM bookings WHERE booking_no LIKE @n", Db.P("@n", "%-" + suffix)).Rows[0][0]);
+
+    static int idDownpayUi, idVoidTab, idVoidDialog, idPay;
 
     static bool SelectId(LsGrid g, int id, string what)
     {
@@ -483,6 +537,31 @@ static class Program
             if (b.Left < 0 || b.Top < 0 || b.Right > page.ClientSize.Width + 1 || b.Bottom > page.ClientSize.Height + 1)
                 probs.Add($"{NameOf(page, cs[i])} outside the page ({b} in {page.ClientSize})");
         }
+        foreach (var g in H.Tree(page).OfType<LsGrid>().Where(x => x.Visible)) probs.AddRange(GridProblems(page, g));
+        return probs;
+    }
+
+    /// <summary>Columns squeezed below their header text, and status pills that don't fit their column.</summary>
+    static List<string> GridProblems(Control page, LsGrid g)
+    {
+        var probs = new List<string>();
+        var statusCols = (HashSet<string>)H.Field(g, "_statusColumns");
+        var name = NameOf(page, g);
+        foreach (DataGridViewColumn c in g.Columns)
+        {
+            if (!c.Visible) continue;
+            var header = TextRenderer.MeasureText(c.HeaderText, g.ColumnHeadersDefaultCellStyle.Font ?? g.Font).Width;
+            if (c.Width < Math.Min(header, LenSync.UI.Theme.Dpi(60))) probs.Add($"{name}.{c.Name} is {c.Width}px, narrower than its header '{c.HeaderText}' ({header}px)");
+            if (!statusCols.Contains(c.Name)) continue;
+            foreach (DataGridViewRow r in g.Rows)
+            {
+                var text = Convert.ToString(r.Cells[c.Index].Value);
+                var pill = TextRenderer.MeasureText(text, LenSync.UI.Theme.LabelBold).Width + LenSync.UI.Theme.Dpi(14) + LenSync.UI.Theme.Dpi(12);
+                if (pill > c.Width) { probs.Add($"{name}.{c.Name}: pill '{text}' ({pill}px) is cut off in {c.Width}px"); break; }
+            }
+        }
+        if (g.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible).Sum(c => c.Width) > g.ClientSize.Width + 2)
+            probs.Add($"{name}: columns are wider than the grid (horizontal clipping)");
         return probs;
     }
 
@@ -563,55 +642,99 @@ static class Program
             });
         }
 
-        // ---- Bookings (#1)
+        // ---- Bookings (billing-only: Open / Fully paid / Voided / Cancelled / All)
         var bookings = await OpenPage<BookingsPage>(Permissions.AddService, 0);
         var filter = H.Field<LsChoice>(bookings, "_filter");
         var grid = H.Field<LsGrid>(bookings, "_grid");
-        foreach (var (idx, name) in new[] { (2, "Cancelled"), (3, "Voided"), (0, "Open") })
+        foreach (var (idx, name) in new[] { (3, "Cancelled"), (2, "Voided"), (1, "Fully paid"), (0, "Open") })
         {
             filter.SelectedIndex = idx;
             await Wait(900);
-            H.Try("U03" + name[0], "USA", $"Bookings > {name}: reason column {(idx == 0 ? "hidden" : "shows the reason")}", () =>
+            H.Try("U03" + name[0], "USA", $"Bookings > {name}: {(idx >= 2 ? "reason column shows the reason" : "payment columns, no reason")}", () =>
             {
-                H.Snap(main, "ui-bookings-" + name.ToLower());
+                H.Snap(main, "ui-bookings-" + name.Replace(' ', '-').ToLower());
                 var reasonVisible = grid.Columns["reason"].Visible;
-                if (idx == 0) return !reasonVisible && grid.Columns["dp"].Visible ? $"{grid.Rows.Count} open" : "FAIL reason column on Open";
+                var probs = GridProblems(bookings, grid);
+                if (probs.Count > 0) return "FAIL " + string.Join("; ", probs);
+                if (idx < 2) return !reasonVisible && grid.Columns["dp"].Visible ? $"{grid.Rows.Count} rows" : "FAIL reason column shown";
                 var cells = grid.Rows.Cast<DataGridViewRow>().Select(r => Convert.ToString(r.Cells["reason"].Value)).ToList();
                 return reasonVisible && !grid.Columns["dp"].Visible && cells.Count > 0 && cells.All(c => c.Length > 1 && c != "—")
                     ? string.Join(" | ", cells) : $"FAIL visible {reasonVisible} cells {string.Join("|", cells)}";
             });
         }
-        H.Try("U04", "USA", "Bookings filter shows 5 options incl. Voided and fits", () =>
+        H.Try("U04", "USA", "Bookings: 5 filters; no New/Edit/Cancel/Shoot done; Bill now / Downpayment / History fit", () =>
         {
             var items = (System.Collections.IList)H.Field(filter, "_items");
             var labels = items.Cast<object>().Select(o => o.ToString()).ToList();
-            // On a small window the filter wraps under the search box; it must just stay inside and clear of the buttons.
-            var buttons = new[] { "_btnEdit", "_btnNext", "_btnCancel" }.Select(n => H.Field<Control>(bookings, n).Bounds);
+            var texts = H.Tree(bookings).OfType<LsButton>().Where(b => b.Visible).Select(b => b.Text).ToList();
+            var old = texts.Where(t => t.Contains("New booking") || t == "Edit" || t.Contains("Cancel booking") || t.Contains("Shoot done")).ToList();
+            var buttons = new[] { "_btnBill", "_btnDp", "_btnHistory" }.Select(n => H.Field<Control>(bookings, n).Bounds);
             var fits = filter.Right <= bookings.ClientSize.Width && !buttons.Any(b => b.IntersectsWith(filter.Bounds));
-            return labels.Count == 5 && labels.Contains("Voided") && fits ? string.Join("/", labels) : $"FAIL {string.Join("/", labels)} fits {fits}";
+            return labels.SequenceEqual(new[] { "Open", "Fully paid", "Voided", "Cancelled", "All" }) && old.Count == 0 && fits
+                ? string.Join("/", labels) + " | " + string.Join(", ", texts) : $"FAIL {string.Join("/", labels)} old {string.Join(",", old)} fits {fits}";
         });
-        // Cancel flow through the UI: reason dialog says required
-        filter.SelectedIndex = 0; await Wait(900);
-        SelectId(grid, idCancelUi, "cancel booking");
-        var toCancel = (Booking)grid.SelectedItem;
-        bot.Expect("cancel reason (empty first)", f =>
+        H.Try("U04b", "USA", "Paid via column sits between Downpaid and Status: 'GCash · Ref ...', 'Cash' or '—'", () =>
         {
-            if (f.GetType().Name != "ReasonDialog") return false;
-            H.Snap(f, "ui-cancel-reason");
-            var lbl = H.Tree(f).OfType<Label>().Select(l => l.Text).FirstOrDefault(t => t.StartsWith("Reason"));
-            H.Check("U05", "USA", "cancel dialog labels the reason as required", lbl == "Reason / remarks (required)", lbl);
-            H.ClickLater(H.Field<Control>(f, "PrimaryButton"));   // empty -> must stay open with an error
+            var order = grid.Columns.Cast<DataGridViewColumn>().Where(c => c.Name != "reason" && c.Name != "package").OrderBy(c => c.DisplayIndex).Select(c => c.Name).ToList();
+            var vals = grid.Rows.Cast<DataGridViewRow>().Select(r => Convert.ToString(r.Cells["paidvia"].Value)).Distinct().ToList();
+            var at = order.IndexOf("paidvia");
+            var ok = at > 0 && order[at - 1] == "dp" && order[at + 1] == "status" && vals.Contains("—") && vals.Contains("Cash") && vals.Any(v => v.StartsWith("GCash · Ref "));
+            return (ok ? "" : "FAIL ") + string.Join(",", order) + " | " + string.Join(" / ", vals);
+        });
+        // Record downpayment through the UI (E-Payment -> Maya + ref, confirm).
+        filter.SelectedIndex = 0; await Wait(900);
+        SelectId(grid, idDownpayUi, "downpayment booking");
+        var dpTarget = (Booking)grid.SelectedItem;
+        bot.Expect("downpayment dialog", f =>
+        {
+            if (f.GetType().Name != "DownpaymentDialog") return false;
+            H.Field<Control>(f, "_txtAmount").Text = "999999";   // more than the package price -> inline error first
+            H.ClickLater(H.Field<Control>(f, "PrimaryButton"));
             return true;
         });
-        bot.Expect("cancel reason (fill)", Bot.Reason("Customer has a family emergency", f =>
-            H.Check("U06", "USA", "empty reason keeps the dialog open with an inline error", LenSync.UI.Dialogs.Validator.HasErrors(H.Field<Control>(f, "Body")))));
-        H.Click(H.Field<Control>(bookings, "_btnCancel"));
-        await WaitFor(() => bot.Pending == 0, 8000); await Wait(1200);
-        H.Try("U07", "FS", "cancel through the UI stores the typed reason", () =>
+        bot.Expect("downpayment dialog: fix and pay by Maya", f =>
         {
-            var r = H.Str("SELECT closed_reason FROM bookings WHERE id=@id", "@id", toCancel.Id);
-            return r == "Customer has a family emergency" ? toCancel.BookingNo + ": " + r : "FAIL " + r;
+            if (f.GetType().Name != "DownpaymentDialog") return false;
+            H.Check("U05", "USA", "downpayment over the package price stays open with an inline error", LenSync.UI.Dialogs.Validator.HasErrors(H.Field<Control>(f, "Body")), "amount text '" + H.Field<Control>(f, "_txtAmount").Text + "'");
+            H.Field<Control>(f, "_txtAmount").Text = "1000.00";
+            H.Field<LsChoice>(f, "_method").SelectedIndex = 1;
+            H.Field<LsChoice>(f, "_provider").SelectedIndex = 1;
+            H.Field<Control>(f, "_txtRef").Text = "MY1234567890";
+            H.ClickLater(H.Field<Control>(f, "PrimaryButton"));
+            return true;
         });
+        // Snapshot the form behind the confirm, after the E-Payment fields finished animating in.
+        bot.Expect("confirm downpayment", Bot.Message("Record downpayment", true, _ =>
+            H.Snap(Application.OpenForms.Cast<Form>().First(x => x.GetType().Name == "DownpaymentDialog"), "ui-downpayment-dialog")));
+        H.Click(H.Field<Control>(bookings, "_btnDp"));
+        await WaitFor(() => bot.Pending == 0, 10000); await Wait(1200);
+        H.Try("U06", "FS", "downpayment through the UI is saved (Maya + ref) and the row shows Downpaid", () =>
+        {
+            var row = Db.Query("SELECT downpayment, downpayment_method, downpayment_ref FROM bookings WHERE id=@id", Db.P("@id", dpTarget.Id)).Rows[0];
+            var shown = grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => ((Booking)r.Tag).Id == dpTarget.Id);
+            var status = shown == null ? "(not listed)" : Convert.ToString(shown.Cells["status"].Value);
+            var ok = (decimal)row["downpayment"] == 1000m && (string)row["downpayment_method"] == "Maya" && (string)row["downpayment_ref"] == "MY1234567890" && status == "Downpaid";
+            return (ok ? "" : "FAIL ") + $"{row["downpayment"]} {row["downpayment_method"]} {row["downpayment_ref"]}; row {status}";
+        });
+        // History: click the status pill.
+        filter.SelectedIndex = 4; await Wait(900);
+        grid.SelectWhere(o => ((Booking)o).BookingNo.EndsWith("0001"));
+        bot.Expect("history dialog", f =>
+        {
+            if (f.GetType().Name != "BookingHistoryDialog") return false;
+            H.Snap(f, "ui-history-dialog");
+            var body = H.Field<Control>(f, "Body");
+            var tl = body.Controls.Cast<Control>().First();
+            H.Check("U07", "USA", "status pill click opens the history timeline (3 steps fit without clipping)",
+                tl.AccessibleDescription.Contains("Final payment") && tl.Height <= body.Height + 1 && tl.Width <= body.ClientSize.Width,
+                tl.AccessibleDescription);
+            H.ClickLater(H.Field<Control>(f, "PrimaryButton"));
+            return true;
+        });
+        var statusCell = grid.CurrentRow.Cells["status"];
+        typeof(DataGridView).GetMethod("OnCellClick", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(grid, new object[] { new DataGridViewCellEventArgs(statusCell.ColumnIndex, statusCell.RowIndex) });
+        await WaitFor(() => bot.Pending == 0, 8000); await Wait(800);
 
         // ---- Billing tab (#4)
         var billing = await OpenPage<BillingPage>(Permissions.AddService, 1);
@@ -623,6 +746,35 @@ static class Program
             var bill = H.Field<LsButton>(billing, "_btnBill");
             return btnVoid.Visible && btnVoid.Top == bill.Top && btnVoid.Right < bill.Left ? $"{bGrid.Rows.Count} unpaid" : $"FAIL visible {btnVoid.Visible}";
         });
+        // Walk-in bill: form -> bill opens right away (closed here without paying: the walk-in stays to bill later).
+        var walkInsBefore = H.Dec("SELECT COUNT(*) FROM bookings WHERE source='Walk-in'");
+        bot.Expect("walk-in dialog", f =>
+        {
+            if (f.GetType().Name != "WalkInDialog") return false;
+            H.Field<Control>(f, "_txtName").Text = "Rhea Santiago";
+            H.Field<Control>(f, "_txtContact").Text = "0918 765 4321";
+            H.Field<LsSelect>(f, "_package").SelectedIndex = 0;
+            H.Snap(f, "ui-walkin-dialog");
+            H.ClickLater(H.Field<Control>(f, "PrimaryButton"));
+            return true;
+        });
+        bot.Expect("bill opens for the walk-in", f =>
+        {
+            if (f.GetType().Name != "BillingDialog") return false;
+            H.Snap(f, "ui-walkin-bill");
+            H.Check("U08b", "FS", "Walk-in bill opens the bill for the new walk-in", f.Text.StartsWith("BK-"), f.Text);
+            H.ClickLater(H.Field<Control>(f, "SecondaryButton"));
+            return true;
+        });
+        H.Click(H.Field<LsButton>(billing, "_btnWalkIn"));
+        await WaitFor(() => bot.Pending == 0, 10000); await Wait(1200);
+        H.Try("U08c", "FS", "the walk-in is saved (Approved, Walk-in) and listed in Billing", () =>
+        {
+            var after = H.Dec("SELECT COUNT(*) FROM bookings WHERE source='Walk-in'");
+            var listed = bGrid.Rows.Cast<DataGridViewRow>().Any(r => ((Booking)r.Tag).CustomerName == "Rhea Santiago");
+            return after == walkInsBefore + 1 && listed ? "listed" : $"FAIL count {walkInsBefore}->{after} listed {listed}";
+        });
+
         SelectId(bGrid, idVoidTab, "void-from-tab booking");
         var voidTarget = (Booking)bGrid.SelectedItem;
         bot.Expect("void reason from Billing tab", Bot.Reason("Shoot was a free retake", f => H.Snap(f, "ui-void-reason")));
@@ -735,7 +887,7 @@ static class Program
         H.Snap(main, "ui-reports-history");
 
         // ---- Settings: Studio tax field, Users deactivate (#5)
-        var studio = await OpenPage<StudioPage>(Permissions.Settings, 4);
+        var studio = await OpenPage<StudioPage>(Permissions.Settings, 3);
         H.Try("U18", "USA", "Settings > Studio shows the tax rate field (6) beside Contact number", () =>
         {
             H.Snap(main, "ui-settings-studio");

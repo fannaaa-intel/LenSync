@@ -27,18 +27,18 @@ Namespace Modules.AddService
         Private _busy As Boolean
 
         Public Sub New()
-            MyBase.New("Billing", "Approved bookings waiting for payment. Add extras and discounts, take the payment, then print the receipt.")
+            MyBase.New("Billing", "Approved bookings to bill. Add extras and discounts, take the payment, print the receipt.")
             AddAction(_btnWalkIn)
             _search.Placeholder = "Search name or booking no."
             _search.FieldName = "Search bookings to bill"
             _search.Icon = LineIcon.Search
-            ' Weights keep "BK-2026-0001" and "₱35,000.00" whole in a small window (Package drops out first).
-            _grid.AddTextColumn("no", "Booking no.", 16)
+            ' Booking no. and amounts always fit their content; Customer and Shoot share the rest (Package drops out first).
+            _grid.AddTextColumn("no", "Booking no.", 16, fitContent:=True)
             _grid.AddTextColumn("customer", "Customer", 20)
             _grid.AddTextColumn("package", "Package", 17)
             _grid.AddTextColumn("shoot", "Shoot", 21)
-            _grid.AddTextColumn("price", "Price", 15, alignRight:=True)
-            _grid.AddTextColumn("dp", "Downpaid", 15, alignRight:=True)
+            _grid.AddTextColumn("price", "Price", 15, alignRight:=True, fitContent:=True)
+            _grid.AddTextColumn("dp", "Downpaid", 15, alignRight:=True, fitContent:=True)
             _btnVoid.Visible = Session.HasPermission(Permissions.VoidSale)
             Controls.AddRange({_search, _btnBill, _btnVoid, _grid})
 

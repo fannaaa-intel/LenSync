@@ -76,9 +76,15 @@ Namespace UI.Controls
             End Set
         End Property
 
-        Public Function AddTextColumn(name As String, header As String, fillWeight As Single, Optional alignRight As Boolean = False) As DataGridViewTextBoxColumn
+        ''' <summary>
+        ''' A text column sharing the free width by <paramref name="fillWeight"/>. <paramref name="fitContent"/>: always as wide
+        ''' as its longest value instead (IDs like "BK-2026-0001" that must never be cut off).
+        ''' </summary>
+        Public Function AddTextColumn(name As String, header As String, fillWeight As Single, Optional alignRight As Boolean = False,
+                                      Optional fitContent As Boolean = False) As DataGridViewTextBoxColumn
             Dim c As New DataGridViewTextBoxColumn With {.Name = name, .HeaderText = header, .FillWeight = fillWeight,
                                                          .SortMode = DataGridViewColumnSortMode.NotSortable}
+            If fitContent Then c.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells
             If alignRight Then
                 c.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight
                 c.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleRight
@@ -89,12 +95,82 @@ Namespace UI.Controls
             Return c
         End Function
 
-        ''' <summary>A column whose text ("Active", "Inactive", "Locked"...) is drawn as a pill.</summary>
+        ''' <summary>
+        ''' A column whose text ("Active", "Needs downpayment"...) is drawn as a pill. It is exactly as wide as its widest
+        ''' pill (or header), so a pill is never cut off; the text columns share the rest by their fill weights.
+        ''' <paramref name="fillWeight"/> is kept for callers but not used.
+        ''' </summary>
         Public Function AddStatusColumn(name As String, header As String, fillWeight As Single) As DataGridViewTextBoxColumn
             Dim c = AddTextColumn(name, header, fillWeight)
+            c.AutoSizeMode = DataGridViewAutoSizeColumnMode.None
+            c.Resizable = DataGridViewTriState.False
             _statusColumns.Add(name)
+            FitStatusColumns()
             Return c
         End Function
+
+        ' ---------------------------------------------------------------- status column width
+        Private ReadOnly _pillWidths As New Dictionary(Of String, Integer)
+        Private _fitQueued As Boolean
+
+        Private Function PillSpace(text As String) As Integer
+            Dim w As Integer
+            If Not _pillWidths.TryGetValue(text, w) Then
+                ' Same geometry as OnCellPainting: 12 px inset, text + 14 px pill, 12 px right margin.
+                w = Theme.Dpi(12) + TextRenderer.MeasureText(text, Theme.LabelBold).Width + Theme.Dpi(14) + Theme.Dpi(12)
+                _pillWidths(text) = w
+            End If
+            Return w
+        End Function
+
+        Private Sub FitStatusColumns()
+            _fitQueued = False
+            For Each colName In _statusColumns
+                Dim c = Columns(colName)
+                If c Is Nothing Then Continue For
+                Dim w = Math.Max(Theme.Dpi(90), Theme.Dpi(14) + TextRenderer.MeasureText(c.HeaderText, Theme.LabelBold).Width + Theme.Dpi(8))
+                For Each r As DataGridViewRow In Rows
+                    Dim text = Convert.ToString(r.Cells(c.Index).Value)
+                    If text.Length > 0 Then w = Math.Max(w, PillSpace(text))
+                Next
+                If c.Width <> w Then c.Width = w
+            Next
+        End Sub
+
+        ''' <summary>Rows are added one by one: re-measure once after the batch (next message), not per row.</summary>
+        Private Sub QueueFit()
+            If _statusColumns.Count = 0 OrElse _fitQueued Then Return
+            If IsHandleCreated Then
+                _fitQueued = True
+                BeginInvoke(New MethodInvoker(AddressOf FitStatusColumns))
+            Else
+                FitStatusColumns()
+            End If
+        End Sub
+
+        Protected Overrides Sub OnRowsAdded(e As DataGridViewRowsAddedEventArgs)
+            MyBase.OnRowsAdded(e)
+            ' Grow at once when a wider pill arrives (never a clipped frame); shrinking waits for the batch.
+            For Each colName In _statusColumns
+                Dim c = Columns(colName)
+                If c Is Nothing Then Continue For
+                For i = e.RowIndex To e.RowIndex + e.RowCount - 1
+                    Dim text = Convert.ToString(Rows(i).Cells(c.Index).Value)
+                    If text.Length > 0 AndAlso PillSpace(text) > c.Width Then c.Width = PillSpace(text)
+                Next
+            Next
+            QueueFit()
+        End Sub
+
+        Protected Overrides Sub OnRowsRemoved(e As DataGridViewRowsRemovedEventArgs)
+            MyBase.OnRowsRemoved(e)
+            QueueFit()
+        End Sub
+
+        Protected Overrides Sub OnHandleCreated(e As EventArgs)
+            MyBase.OnHandleCreated(e)
+            FitStatusColumns()
+        End Sub
 
         ''' <summary>The Tag of the selected row (callers store their item object there), or Nothing.</summary>
         Public ReadOnly Property SelectedItem As Object

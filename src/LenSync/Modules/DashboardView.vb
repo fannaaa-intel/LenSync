@@ -62,20 +62,19 @@ Namespace Modules
             ' No status column: receipts are final once paid (voiding happens in Billing), so it would always say
             ' Completed. Receipts voided under the old rule show "Voided" in place of the amount.
             ' "AR-2026-000123" must stay whole at the smallest window; the customer name gives way first.
-            _recent.AddTextColumn("receipt", "Receipt no.", 42)
+            _recent.AddTextColumn("receipt", "Receipt no.", 42, fitContent:=True)
             _recent.AddTextColumn("customer", "Customer", 32)
-            _recent.AddTextColumn("amount", "Amount", 26, alignRight:=True)
+            _recent.AddTextColumn("amount", "Amount", 26, alignRight:=True, fitContent:=True)
             _recent.EmptyText = "No receipts yet."
             _recent.AccessibleName = "Recent transactions"
 
+            ' Two-line rows (name over the time): the status pill keeps its full width on a narrow card.
             _schedule.ColumnHeadersVisible = False
-            _schedule.RowTemplate.Height = Theme.Dpi(38)
+            _schedule.RowTemplate.Height = Theme.Dpi(54)
             _schedule.SolidStatuses.Clear()
             _schedule.SolidStatuses.Add(BookingStatus.NeedsDownpayment)
-            ' Time and the status pill need little room; give the customer's name the rest.
-            _schedule.AddTextColumn("time", "Time", 26)
-            _schedule.AddTextColumn("customer", "Customer", 48)
-            _schedule.AddStatusColumn("status", "Status", 26)
+            _schedule.AddTextColumn("customer", "Customer", 100)
+            _schedule.AddStatusColumn("status", "Status", 1)
             _schedule.EmptyText = "No shoots scheduled today."
             _schedule.AccessibleName = "Today's schedule"
 
@@ -95,6 +94,7 @@ Namespace Modules
                                             End If
                                         End Sub
             AddHandler _schedule.CellDoubleClick, Sub(s, e) If e.RowIndex >= 0 Then OpenAddService(0)
+            AddHandler _schedule.CellPainting, AddressOf PaintScheduleCustomer
             AddHandler _chart.BarClicked, Sub() OpenAddService(2)
             AddHandler _period.SelectedIndexChanged, Sub()
                                                          Invalidate()
@@ -181,12 +181,34 @@ Namespace Modules
 
             _schedule.Rows.Clear()
             For Each b In snap.Schedule
-                Dim i = _schedule.Rows.Add(b.ScheduleAt.ToString("h:mm tt", PH), b.CustomerName, b.DisplayStatus)
+                Dim i = _schedule.Rows.Add(b.CustomerName, b.DisplayStatus)
                 _schedule.Rows(i).Tag = b
                 _schedule.Rows(i).Cells("customer").ToolTipText = $"{b.BookingNo} · {b.PackageName}"
             Next
             _schedule.ClearSelection()
             Invalidate()
+        End Sub
+
+        ''' <summary>"10:00 AM" (second line of a schedule row; booking no. and package are in the tooltip).</summary>
+        Private Shared Function ScheduleLine(b As Booking) As String
+            Return b.ScheduleAt.ToString("h:mm tt", PH)
+        End Function
+
+        ''' <summary>Schedule rows: the customer's name, and the time under it in slate.</summary>
+        Private Sub PaintScheduleCustomer(sender As Object, e As DataGridViewCellPaintingEventArgs)
+            If e.RowIndex < 0 OrElse e.ColumnIndex < 0 OrElse _schedule.Columns(e.ColumnIndex).Name <> "customer" Then Return
+            Dim b = TryCast(_schedule.Rows(e.RowIndex).Tag, Booking)
+            If b Is Nothing Then Return
+            e.PaintBackground(e.CellBounds, (e.State And DataGridViewElementStates.Selected) <> 0)
+            Dim pad = Theme.Dpi(14)
+            Dim w = e.CellBounds.Width - pad - Theme.Dpi(6)
+            Dim nameH = Theme.BodyBold.Height
+            Dim lineH = Theme.Label.Height
+            Dim top = e.CellBounds.Y + (e.CellBounds.Height - nameH - lineH - Theme.Dpi(2)) \ 2
+            Const flags As TextFormatFlags = TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix Or TextFormatFlags.SingleLine Or TextFormatFlags.NoPadding
+            TextRenderer.DrawText(e.Graphics, b.CustomerName, Theme.BodyBold, New Rectangle(e.CellBounds.X + pad, top, w, nameH), Theme.Ink, flags)
+            TextRenderer.DrawText(e.Graphics, ScheduleLine(b), Theme.Label, New Rectangle(e.CellBounds.X + pad, top + nameH + Theme.Dpi(2), w, lineH), Theme.Slate, flags)
+            e.Handled = True
         End Sub
 
         ' ---------------------------------------------------------------- actions
@@ -244,7 +266,8 @@ Namespace Modules
             Next
             Dim cardsTop = top + tileH + gap
             Dim availH = Math.Max(Theme.Dpi(220), Height - cardsTop - Theme.Dpi(24))
-            Dim leftW = CInt((Width - m * 2 - gap) * 0.6)
+            ' The schedule card gets a little more than 2/5: two-line rows plus a full status pill.
+            Dim leftW = CInt((Width - m * 2 - gap) * 0.56)
             Dim chartH = CInt((availH - gap) * 0.52)
             _chartCard = New Rectangle(m, cardsTop, leftW, chartH)
             _recentCard = New Rectangle(m, cardsTop + chartH + gap, leftW, availH - chartH - gap)

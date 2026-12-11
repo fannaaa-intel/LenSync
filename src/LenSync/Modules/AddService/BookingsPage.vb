@@ -31,7 +31,7 @@ Namespace Modules.AddService
         Private _busy As Boolean
 
         Public Sub New()
-            MyBase.New("Bookings", "Approved bookings from the booking system and walk-ins. Record downpayments, bill them, and check each booking's history.")
+            MyBase.New("Bookings", "Approved bookings and walk-ins. Record downpayments, bill, and see each booking's history.")
             _search.Placeholder = "Search bookings"
             _search.FieldName = "Search bookings"
             _search.Icon = LineIcon.Search
@@ -44,16 +44,15 @@ Namespace Modules.AddService
             _grid.EmptyText = "No bookings to show."
             _grid.SolidStatuses.Clear()
             _grid.SolidStatuses.Add(BookingStatus.NeedsDownpayment)
-            _grid.AddTextColumn("no", "Booking no.", 16)
+            _grid.AddTextColumn("no", "Booking no.", 16, fitContent:=True)
             _grid.AddTextColumn("customer", "Customer", 20)
             _grid.AddTextColumn("package", "Package", 17)
             _grid.AddTextColumn("schedule", "Schedule", 20)
             _grid.AddTextColumn("dp", "Downpaid", 14, alignRight:=True)
-            _grid.AddTextColumn("paidvia", "Paid via", 17)
+            _grid.AddTextColumn("paidvia", "Paid via", 22)
             ' Cancelled / voided lists show why (the reason is required when closing a booking).
             _grid.AddTextColumn("reason", "Reason", 24)
-            ' "Needs downpayment" must fit as a whole pill.
-            _grid.AddStatusColumn("status", "Status", 19).MinimumWidth = Theme.Dpi(175)
+            _grid.AddStatusColumn("status", "Status", 19)
             Controls.AddRange({_search, _filter, _btnHistory, _btnDp, _btnBill, _grid})
 
             AddHandler _search.TextChanged, Sub() Fill()

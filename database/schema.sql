@@ -131,6 +131,7 @@ CREATE TABLE bookings (
     downpayment         DECIMAL(12,2) NOT NULL DEFAULT 0.00,
     downpayment_method  VARCHAR(10)   NULL,          -- Cash / GCash / Maya
     downpayment_ref     VARCHAR(50)   NULL,          -- required for e-wallets
+    downpayment_at      DATETIME      NULL,          -- when the downpayment was recorded (Terms of payment)
     status              VARCHAR(10)   NOT NULL DEFAULT 'Pending',
     notes               TEXT          NULL,
     closed_reason       VARCHAR(255)  NULL,

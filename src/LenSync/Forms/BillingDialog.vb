@@ -11,8 +11,8 @@ Imports LenSync.UI.Controls
 Imports LenSync.UI.Dialogs
 
 ''' <summary>
-''' Bill a finished shoot: the booked package plus add-ons and "Other" lines on the left; totals, discount and the
-''' payment (Cash / GCash / Maya) on the right; tax is added automatically at the studio's rate. "Complete payment"
+''' Bill a finished shoot: the booked package plus add-ons and "Other" lines and the terms of payment (downpayment and
+''' balance) on the left; totals, discount and the payment (Cash | E-Payment: GCash / Maya) on the right; tax is added automatically at the studio's rate. "Complete payment"
 ''' confirms, then saves everything in one DB transaction (Billing.CompleteSale). The caller then shows the receipt.
 ''' "Void bill..." (VOID_SALE only) closes the unpaid bill with a reason instead, before any payment is recorded.
 ''' </summary>
@@ -45,6 +45,10 @@ Public Class BillingDialog
     Private ReadOnly _summary As New BillSummary()
     Private ReadOnly _btnDiscount As New LsButton("Add discount", ButtonVariant.Secondary)
     Private ReadOnly _method As New LsChoice()
+    Private ReadOnly _provider As New LsChoice()
+    Private ReadOnly _lblTermsDp As New Label()
+    Private ReadOnly _lblTermsBal As New Label()
+    Private Shared ReadOnly PH As CultureInfo = CultureInfo.GetCultureInfo("en-PH")
     Private ReadOnly _lblAmount As Label
     Private ReadOnly _lblChange As New Label()
     Private ReadOnly _txtTendered As New LsTextBox()
@@ -83,8 +87,27 @@ Public Class BillingDialog
         _grid.AddTextColumn("price", "Price", 21, alignRight:=True)
         _grid.AddTextColumn("amount", "Amount", 22, alignRight:=True)
         _grid.AccessibleName = "Items on this bill"
-        _grid.Bounds = New Rectangle(0, Theme.Dpi(24), Theme.Dpi(LeftW), Theme.Dpi(258))
+        _grid.Bounds = New Rectangle(0, Theme.Dpi(24), Theme.Dpi(LeftW), Theme.Dpi(196))
         Body.Controls.Add(_grid)
+
+        ' Terms of payment: what was paid before (downpayment) and what is paid now (balance).
+        Dim lblTerms = MakeLabel("Terms of payment", 0, 226, LeftW)
+        _lblTermsDp.Top = lblTerms.Bottom + Theme.Dpi(2)
+        _lblTermsBal.Top = _lblTermsDp.Top + Theme.Dpi(22)
+        For Each pair In {Tuple.Create("Downpayment", _lblTermsDp), Tuple.Create("Balance", _lblTermsBal)}
+            Dim key As New Label() With {
+                .Text = pair.Item1, .Font = Theme.Label, .ForeColor = Theme.Slate, .TextAlign = ContentAlignment.MiddleLeft,
+                .Bounds = New Rectangle(0, pair.Item2.Top, Theme.Dpi(96), Theme.Dpi(20))}
+            pair.Item2.Font = Theme.Label
+            pair.Item2.ForeColor = Theme.Ink
+            pair.Item2.TextAlign = ContentAlignment.MiddleLeft
+            pair.Item2.AutoEllipsis = True
+            pair.Item2.UseMnemonic = False
+            pair.Item2.Bounds = New Rectangle(key.Right, pair.Item2.Top, Theme.Dpi(LeftW) - key.Right, Theme.Dpi(20))
+            Body.Controls.AddRange({key, pair.Item2})
+        Next
+        _lblTermsDp.Text = DownpaymentTerms(booking)
+        _lblTermsDp.AccessibleName = "Downpayment: " & _lblTermsDp.Text
 
         Dim addY = Theme.Dpi(310)
         _addon.Placeholder = If(addons.Count > 0, "Choose an add-on", "No add-ons available")
@@ -117,11 +140,17 @@ Public Class BillingDialog
         _btnDiscount.Location = New Point(Theme.Dpi(RightX), Theme.Dpi(226))
         Body.Controls.AddRange({_summary, _btnDiscount})
 
+        ' Cash | E-Payment; E-Payment shows the provider beside it (stored as GCash / Maya).
         Dim lblMethod = MakeLabel("Paid via", RightX, 274, RightW)
-        _method.SetItems(PaymentMethods.All)
+        Dim halfW = (RightW - 8) \ 2
+        _method.SetItems(PaymentMethods.Choices)
         _method.AccessibleName = "Paid via"
-        _method.Bounds = New Rectangle(Theme.Dpi(RightX), lblMethod.Bottom + Theme.Dpi(4), Theme.Dpi(RightW), Theme.Dpi(40))
-        Body.Controls.Add(_method)
+        _method.Bounds = New Rectangle(Theme.Dpi(RightX), lblMethod.Bottom + Theme.Dpi(4), Theme.Dpi(halfW), Theme.Dpi(40))
+        _provider.SetItems(PaymentMethods.Providers)
+        _provider.AccessibleName = "E-Payment provider"
+        _provider.Bounds = New Rectangle(Theme.Dpi(RightX + RightW - halfW), _method.Top, Theme.Dpi(halfW), Theme.Dpi(40))
+        _provider.Visible = False
+        Body.Controls.AddRange({_method, _provider})
 
         _lblAmount = MakeLabel("Amount received (₱)", RightX, 344, RightW \ 2 + 30)
         _lblChange.Font = Theme.LabelBold
@@ -136,7 +165,7 @@ Public Class BillingDialog
         _txtTendered.Bounds = New Rectangle(Theme.Dpi(RightX), fieldTop, Theme.Dpi(RightW), Theme.Dpi(40))
         _txtRef.MaxLength = 40
         _txtRef.FieldName = "Reference number"
-        _txtRef.Placeholder = "From the GCash/Maya receipt"
+        _txtRef.Placeholder = "From the GCash / Maya receipt"
         _txtRef.Bounds = _txtTendered.Bounds
         Body.Controls.AddRange({_txtTendered, _txtRef})
 
@@ -153,13 +182,18 @@ Public Class BillingDialog
         AddHandler _btnDiscount.Click, Sub() EditDiscount()
         AddHandler _btnVoid.Click, Sub() VoidBill()
         AddHandler _method.SelectedIndexChanged, Sub() OnMethodChanged()
+        AddHandler _provider.SelectedIndexChanged, Sub() OnMethodChanged()
         AddHandler _txtTendered.TextChanged, Sub()
                                                  _dirty = True
                                                  UpdateChange()
                                              End Sub
         AddHandler _txtTendered.InnerTextBox.Leave, AddressOf FormatTendered
-        AddHandler _txtRef.TextChanged, Sub() _dirty = True
+        AddHandler _txtRef.TextChanged, Sub()
+                                            _dirty = True
+                                            UpdateTerms()
+                                        End Sub
 
+        _provider.SelectedIndex = 0
         _method.SelectedIndex = 0
         RefreshBill()
         _dirty = False   ' setting the defaults above isn't a user edit
@@ -179,11 +213,35 @@ Public Class BillingDialog
     End Sub
 
     ' ---------------------------------------------------------------- bill lines
+    ''' <summary>The stored method: Cash, or the chosen E-Payment provider (GCash / Maya).</summary>
     Private ReadOnly Property Method As String
         Get
-            Return If(_method.SelectedIndex >= 0, PaymentMethods.All(_method.SelectedIndex), "")
+            Select Case _method.SelectedIndex
+                Case 0 : Return PaymentMethods.Cash
+                Case 1 : Return If(_provider.SelectedIndex >= 0, PaymentMethods.Providers(_provider.SelectedIndex), "")
+                Case Else : Return ""
+            End Select
         End Get
     End Property
+
+    ''' <summary>"₱1,000.00 · E-Payment (GCash) · Ref 1234 · Dec 3, 2026", or "None".</summary>
+    Private Shared Function DownpaymentTerms(b As Booking) As String
+        If b.Downpayment <= 0D Then Return "None"
+        Dim parts As New List(Of String) From {Money.Format(b.Downpayment)}
+        If b.DownpaymentMethod.Length > 0 Then parts.Add(PaymentMethods.Describe(b.DownpaymentMethod, b.DownpaymentRef))
+        If b.DownpaymentAt.HasValue Then parts.Add(b.DownpaymentAt.Value.ToString("MMM d, yyyy", PH))
+        Return String.Join(" · ", parts)
+    End Function
+
+    ''' <summary>The balance row follows the bill and the payment choice as the cashier works.</summary>
+    Private Sub UpdateTerms()
+        Dim m = Method
+        Dim reference = If(PaymentMethods.IsEWallet(m), BookingAdmin.NormalizeReference(_txtRef.Text), "")
+        Dim text = Money.Format(Totals.BalanceDue)
+        If m.Length > 0 Then text &= " · " & PaymentMethods.Describe(m, reference)
+        _lblTermsBal.Text = text
+        _lblTermsBal.AccessibleName = "Balance: " & text
+    End Sub
 
     Private ReadOnly Property Totals As BillTotals
         Get
@@ -295,9 +353,11 @@ Public Class BillingDialog
     ' ---------------------------------------------------------------- payment
     Private Sub OnMethodChanged()
         Dim ewallet = PaymentMethods.IsEWallet(Method)
+        _provider.Visible = _method.SelectedIndex = 1
         _txtTendered.Visible = Not ewallet
         _txtRef.Visible = ewallet
         _lblAmount.Text = If(ewallet, $"{Method} reference no.", "Amount received (₱)")
+        Validator.Clear(_method)
         Validator.Clear(_txtTendered)
         Validator.Clear(_txtRef)
         _dirty = True
@@ -305,6 +365,7 @@ Public Class BillingDialog
     End Sub
 
     Private Sub UpdateChange()
+        UpdateTerms()
         Dim balance = Totals.BalanceDue
         If PaymentMethods.IsEWallet(Method) Then
             _lblChange.Text = "Exact amount"
@@ -389,7 +450,7 @@ Public Class BillingDialog
 
         Dim prompt As String
         If PaymentMethods.IsEWallet(m) Then
-            prompt = $"Record {Money.Format(t.BalanceDue)} paid by {m} (reference {BookingAdmin.NormalizeReference(reference)}) for {_booking.CustomerName}."
+            prompt = $"Record {Money.Format(t.BalanceDue)} paid by {PaymentMethods.Label(m)} (reference {BookingAdmin.NormalizeReference(reference)}) for {_booking.CustomerName}."
         ElseIf t.BalanceDue = 0D Then
             prompt = $"The downpayment already covers the total of {Money.Format(t.Total)}. Close this bill as paid?"
         Else

@@ -18,7 +18,10 @@ Namespace Models
         Public Const Voided As String = "Voided"
     End Class
 
-    ''' <summary>Cash, GCash, Maya. E-wallets need a reference number (no API integration).</summary>
+    ''' <summary>
+    ''' Stored values: Cash, GCash, Maya (unchanged in the DB). On screen the choice is Cash | E-Payment, and E-Payment
+    ''' then asks for the provider (GCash / Maya) and a reference number (no API integration).
+    ''' </summary>
     Public NotInheritable Class PaymentMethods
         Private Sub New()
         End Sub
@@ -26,9 +29,26 @@ Namespace Models
         Public Const GCash As String = "GCash"
         Public Const Maya As String = "Maya"
         Public Shared ReadOnly All As String() = {Cash, GCash, Maya}
+        ''' <summary>Display name of the e-wallet group (never stored).</summary>
+        Public Const EPayment As String = "E-Payment"
+        ''' <summary>The method choice shown on screen.</summary>
+        Public Shared ReadOnly Choices As String() = {Cash, EPayment}
+        ''' <summary>E-Payment providers (stored values).</summary>
+        Public Shared ReadOnly Providers As String() = {GCash, Maya}
 
         Public Shared Function IsEWallet(method As String) As Boolean
             Return method = GCash OrElse method = Maya
+        End Function
+
+        ''' <summary>"Cash" or "E-Payment (GCash)"; other/old values are shown as stored.</summary>
+        Public Shared Function Label(method As String) As String
+            Return If(IsEWallet(method), $"{EPayment} ({method})", If(method, ""))
+        End Function
+
+        ''' <summary>"Cash", "E-Payment (GCash) · Ref 1234", or "—" when there is no method.</summary>
+        Public Shared Function Describe(method As String, reference As String) As String
+            If String.IsNullOrEmpty(method) Then Return "—"
+            Return Label(method) & If(String.IsNullOrEmpty(reference), "", " · Ref " & reference)
         End Function
     End Class
 
@@ -72,6 +92,8 @@ Namespace Models
         ''' <summary>Cash / GCash / Maya, or "" when there is no downpayment.</summary>
         Public Property DownpaymentMethod As String = ""
         Public Property DownpaymentRef As String = ""
+        ''' <summary>When the downpayment was recorded (Nothing when there is none).</summary>
+        Public Property DownpaymentAt As DateTime?
         Public Property Status As String = BookingStatus.Pending
         Public Property Notes As String = ""
         ''' <summary>Why a Cancelled/Voided booking was closed ("" otherwise).</summary>
@@ -93,6 +115,8 @@ Namespace Models
         Public Property Description As String = ""
         Public Property Qty As Integer = 1
         Public Property UnitPrice As Decimal
+        ''' <summary>Package lines on a receipt: the package's inclusions (display only, never saved with the line).</summary>
+        Public Property Inclusions As String = ""
 
         Public ReadOnly Property LineTotal As Decimal
             Get
@@ -192,6 +216,7 @@ Namespace Models
         Public Property Downpayment As Decimal
         Public Property DownpaymentMethod As String = ""
         Public Property DownpaymentRef As String = ""
+        Public Property DownpaymentAt As DateTime?
         Public Property BalanceDue As Decimal
         Public Property PaymentMethod As String = ""
         Public Property ReferenceNo As String = ""

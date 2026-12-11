@@ -123,8 +123,10 @@ the content panel (with a short fade/slide). No separate windows for modules; di
    `Tax = (Σ items − discount) × tax rate` (rounded to the centavo); `Total = Σ items − discount + tax`;
    `Balance due = Total − downpayment`; `Change = Tendered − Balance due`. Tax rate: `settings.tax_rate` (percent,
    default 6, 0 = no tax line), edited in Settings > Studio; stored per sale in `transactions.tax_rate/tax_amount`.
-6. **Payment methods:** `Cash`, `GCash`, `Maya`. E-wallets require a **reference number** (no API integration —
-   the thesis delimitation excludes online banking/credit-card integration). For e-wallets, tendered = balance, change = 0.
+6. **Payment methods:** stored `Cash`, `GCash`, `Maya`; on screen **Cash | E-Payment** (E-Payment then GCash / Maya),
+   shown as "E-Payment (GCash) · Ref 1234" (`PaymentMethods.Label/Describe`). E-wallets require a **reference number**
+   (no API integration — the thesis delimitation excludes online banking/credit-card integration). For e-wallets,
+   tendered = balance, change = 0. Downpayment date: `bookings.downpayment_at` (older rows fall back to created_at).
 7. **Printing:** regular printer, short bond. Invoice = one receipt per page, 5.5" wide and only as tall as its content
    (≤ half letter; `InvoicePrinter.PageHeightFor`); reports = letter (8.5" × 11").
    User picks the printer via PrintDialog; the printer name is recorded.
@@ -314,7 +316,11 @@ CHECK constraints on statuses/methods/amounts. Status/method columns are `VARCHA
   ADD_SERVICE; only void needs VOID_SALE. Open idea: rule for cancelling a booking that has a downpayment.
 - [ ] **Phase 8 – Panel revisions (2026-12):** spec in `docs/REVISIONS-2026-12.md`
   - [x] Quick UI fixes (items 5, 15, 19: Billing header = booking no. in TitleLarge; PagePreview pill removed, "Ctrl + scroll to zoom" tag top-right; `LsDialog.ConfirmDiscard` = keep option primary/first/focused, used by Billing cancel, tab-leave, deactivate user/package, shoot-not-due)
-  - [ ] Payments and receipt
+  - [x] Payments and receipt (items 9, 10, 12; existing DBs: run `database/migrations/2026-12_panel-revisions.sql`
+    once — later Phase 8 steps append to it). BillingDialog: Cash | E-Payment + provider, "Terms of payment" block
+    (left column, grid shortened); receipt: inclusions under the package line (max 2 lines, current package text),
+    "Paid via" = E-Payment label, TERMS OF PAYMENT block. Worst case (12 lines + inclusions + discount + logo) = 603 pt
+    of 612. Narrow "Paid via" columns (Sales, Transactions report) still show the provider name only.
   - [ ] Remove add-ons
   - [ ] Billing-only bookings
   - [ ] Dashboard and reports

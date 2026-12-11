@@ -161,7 +161,7 @@ Namespace Core
                 bals.TryGetValue(method, bal)
                 sumDp += dp
                 sumBal += bal
-                t.AddRow(False, method, M(dp), M(bal), M(dp + bal))
+                t.AddRow(False, PaymentMethods.Label(method), M(dp), M(bal), M(dp + bal))
             Next
             t.Totals = {"Total", M(sumDp), M(sumBal), M(sumDp + sumBal)}
             t.Note = "Total received equals net sales: each receipt's downpayment plus the balance paid when it was billed."

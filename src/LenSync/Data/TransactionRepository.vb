@@ -73,7 +73,8 @@ Namespace Data
         Public Shared Function GetReceipt(id As Integer) As Receipt
             Const sql As String =
                 "SELECT t.*, b.booking_no, b.customer_name, IFNULL(b.contact_no, '') AS contact_no, b.schedule_at, " &
-                "IFNULL(b.downpayment_method, '') AS dp_method, IFNULL(b.downpayment_ref, '') AS dp_ref, u.full_name AS cashier " &
+                "IFNULL(b.downpayment_method, '') AS dp_method, IFNULL(b.downpayment_ref, '') AS dp_ref, " &
+                "IF(t.downpayment > 0, IFNULL(b.downpayment_at, b.created_at), NULL) AS dp_at, u.full_name AS cashier " &
                 "FROM transactions t JOIN bookings b ON b.id = t.booking_id JOIN users u ON u.id = t.cashier_id WHERE t.id = @id"
             Using conn = Db.Open()
                 Dim head As DataRow
@@ -95,19 +96,24 @@ Namespace Data
                     .TaxRate = Convert.ToDecimal(head("tax_rate")), .TaxAmount = Convert.ToDecimal(head("tax_amount")),
                     .Total = Convert.ToDecimal(head("total")),
                     .Downpayment = Convert.ToDecimal(head("downpayment")), .DownpaymentMethod = Db.Str(head, "dp_method"),
-                    .DownpaymentRef = Db.Str(head, "dp_ref"), .BalanceDue = Convert.ToDecimal(head("balance_due")),
+                    .DownpaymentRef = Db.Str(head, "dp_ref"), .DownpaymentAt = Db.NullableDate(head, "dp_at"), .BalanceDue = Convert.ToDecimal(head("balance_due")),
                     .PaymentMethod = Db.Str(head, "payment_method"), .ReferenceNo = If(Db.Str(head, "reference_no"), ""),
                     .AmountTendered = Convert.ToDecimal(head("amount_tendered")), .ChangeAmount = Convert.ToDecimal(head("change_amount")),
                     .CashierName = Db.Str(head, "cashier"), .Status = Db.Str(head, "status"), .VoidReason = If(Db.Str(head, "void_reason"), ""),
                     .VoidedAt = Db.NullableDate(head, "voided_at"), .PrintedCount = Db.Int(head, "printed_count")}
-                Using cmd = Db.Command(conn, "SELECT item_type, ref_id, description, qty, unit_price FROM transaction_items WHERE transaction_id = @id ORDER BY id",
-                                       Nothing, Db.P("@id", id))
+                ' Package lines carry the package's inclusions for the receipt's item description.
+                Const itemsSql As String =
+                    "SELECT ti.item_type, ti.ref_id, ti.description, ti.qty, ti.unit_price, IFNULL(p.inclusions, '') AS inclusions " &
+                    "FROM transaction_items ti LEFT JOIN packages p ON ti.item_type = 'Package' AND p.id = ti.ref_id " &
+                    "WHERE ti.transaction_id = @id ORDER BY ti.id"
+                Using cmd = Db.Command(conn, itemsSql, Nothing, Db.P("@id", id))
                     Using reader = cmd.ExecuteReader()
                         While reader.Read()
                             r.Lines.Add(New BillLine With {
                                 .ItemType = reader.GetString(0),
                                 .RefId = If(reader.IsDBNull(1), CType(Nothing, Integer?), reader.GetInt32(1)),
-                                .Description = reader.GetString(2), .Qty = reader.GetInt32(3), .UnitPrice = reader.GetDecimal(4)})
+                                .Description = reader.GetString(2), .Qty = reader.GetInt32(3), .UnitPrice = reader.GetDecimal(4),
+                                .Inclusions = reader.GetString(5)})
                         End While
                     End Using
                 End Using

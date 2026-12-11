@@ -16,7 +16,8 @@ Namespace Printing
 
     ''' <summary>
     ''' The ACKNOWLEDGMENT RECEIPT: one receipt per page, 5.5" wide and only as tall as its content (the footer follows
-    ''' the totals, so there is no empty space at the bottom; 12 lines still fit within half letter). One Render routine
+    ''' the totals, so there is no empty space at the bottom; 12 lines, the package inclusions and the terms of payment
+    ''' still fit within half letter). One Render routine
     ''' draws in points, so the on-screen preview and the printed page are the same drawing. The system is not
     ''' BIR-registered, so the footer says so.
     ''' </summary>
@@ -166,6 +167,7 @@ Namespace Printing
                 Text(g, Money.FormatPlain(l.UnitPrice), Theme.Print.Body, Theme.Ink, New RectangleF(priceRight - 56, y, 56, itemH), StringAlignment.Far)
                 Text(g, Money.FormatPlain(l.LineTotal), Theme.Print.Body, Theme.Ink, New RectangleF(right - 58, y, 58, itemH), StringAlignment.Far)
                 y += itemH
+                If l.ItemType = ItemTypes.Package Then y = Inclusions(g, l.Inclusions, left + 6, descW + 30 - 6, y)
             Next
             y += 2
             Rule(g, left, right, y, Theme.Silver, 0.5F)
@@ -188,8 +190,7 @@ Namespace Printing
             End If
             y = Amount(g, "Total", Money.Format(r.Total), tx, tw, y, Theme.Print.BodyBold)
             If r.Downpayment > 0D Then
-                Dim via = If(r.DownpaymentMethod.Length > 0, $" ({r.DownpaymentMethod}{If(r.DownpaymentRef.Length > 0, " " & r.DownpaymentRef, "")})", "")
-                y = Amount(g, "Less: downpayment" & via, "−" & Money.Format(r.Downpayment), tx, tw, y, Theme.Print.Body)
+                y = Amount(g, "Less: downpayment", "−" & Money.Format(r.Downpayment), tx, tw, y, Theme.Print.Body)
             End If
             y += 2
             Rule(g, tx, right, y, Theme.Ink, 0.6F)
@@ -198,12 +199,27 @@ Namespace Printing
             Text(g, "AMOUNT PAID", Theme.Print.SmallBold, Theme.Ink, New RectangleF(tx, y + (totalH - 9) / 2, tw / 2, 10))
             Text(g, Money.Format(r.BalanceDue), Theme.Print.Total, Theme.Ink, New RectangleF(tx, y, tw, totalH), StringAlignment.Far)
             y += totalH + 3
-            Dim paidVia = r.PaymentMethod & If(r.ReferenceNo.Length > 0, " · Ref " & r.ReferenceNo, "")
-            y = Amount(g, "Paid via", paidVia, tx, tw, y, Theme.Print.Body)
+            y = Amount(g, "Paid via", PaymentMethods.Label(r.PaymentMethod), tx, tw, y, Theme.Print.Body)
             If r.PaymentMethod = PaymentMethods.Cash Then
                 y = Amount(g, "Cash received", Money.Format(r.AmountTendered), tx, tw, y, Theme.Print.Body)
                 y = Amount(g, "Change", Money.Format(r.ChangeAmount), tx, tw, y, Theme.Print.Body)
             End If
+
+            ' Terms of payment: the downpayment (amount, method, ref, date) and the balance (amount, method, ref).
+            y += 3
+            Rule(g, left, right, y, Theme.Silver, 0.5F)
+            y += 3
+            Text(g, "TERMS OF PAYMENT", Theme.Print.SmallBold, Theme.Slate, New RectangleF(left, y, inner, 10))
+            y += 10
+            Dim dpTerms = "None"
+            If r.Downpayment > 0D Then
+                dpTerms = Money.Format(r.Downpayment)
+                If r.DownpaymentMethod.Length > 0 Then dpTerms &= " · " & PaymentMethods.Describe(r.DownpaymentMethod, r.DownpaymentRef)
+                If r.DownpaymentAt.HasValue Then dpTerms &= " · " & r.DownpaymentAt.Value.ToString("MMM d, yyyy", PH)
+            End If
+            y = Term(g, "Downpayment", dpTerms, left, inner, y)
+            y = Term(g, "Balance", $"{Money.Format(r.BalanceDue)} · {PaymentMethods.Describe(r.PaymentMethod, r.ReferenceNo)} · {r.CreatedAt.ToString("MMM d, yyyy", PH)}",
+                     left, inner, y)
 
             ' Voided (receipts voided before voiding moved to Billing): a large stamp across the page plus who/why.
             If r.IsVoided Then
@@ -222,7 +238,7 @@ Namespace Printing
             End If
 
             ' Footer, right under the totals (no gap down to a fixed page bottom).
-            Dim fy = y + 10
+            Dim fy = y + 6
             Rule(g, left, left + 130, fy + 14, Theme.Ink, 0.5F)
             Text(g, "Received by: " & r.CashierName, Theme.Print.Small, Theme.Slate, New RectangleF(left, fy + 16, 160, 9))
             fy += 30
@@ -237,6 +253,33 @@ Namespace Printing
                                      y As Single, align As StringAlignment) As Single
             Dim h = font.GetHeight(g)
             Text(g, s, font, color, New RectangleF(left, y, width, h), align)
+            Return y + h
+        End Function
+
+        ''' <summary>
+        ''' A package's inclusions under its line: small, slate, wrapped to at most 2 lines (ellipsis beyond). Line breaks
+        ''' in the inclusions become " · " so a list typed one item per line still reads as a sentence.
+        ''' </summary>
+        Private Shared Function Inclusions(g As Graphics, s As String, x As Single, width As Single, y As Single) As Single
+            Dim text = String.Join(" · ", If(s, "").Split({ControlChars.Cr, ControlChars.Lf}, StringSplitOptions.RemoveEmptyEntries).
+                                                  Select(Function(p) p.Trim()).Where(Function(p) p.Length > 0))
+            If text.Length = 0 Then Return y
+            Dim lineH = Theme.Print.Small.GetHeight(g)
+            Using sf As New StringFormat() With {.Trimming = StringTrimming.EllipsisWord, .FormatFlags = StringFormatFlags.LineLimit}
+                Dim needed = g.MeasureString(text, Theme.Print.Small, New SizeF(width, lineH * 2 + 0.5F), sf).Height
+                Dim h = If(needed > lineH * 1.5F, lineH * 2, lineH)
+                Using b As New SolidBrush(Theme.Slate)
+                    g.DrawString(text, Theme.Print.Small, b, New RectangleF(x, y - 1.5F, width, h + 0.5F), sf)
+                End Using
+                Return y + h + 1
+            End Using
+        End Function
+
+        ''' <summary>One terms-of-payment row: label on the left, the details after it (one line, ellipsis if long).</summary>
+        Private Shared Function Term(g As Graphics, label As String, value As String, x As Single, width As Single, y As Single) As Single
+            Dim h = Theme.Print.Body.GetHeight(g) + 1
+            Text(g, label, Theme.Print.Small, Theme.Slate, New RectangleF(x, y + 1, 60, h))
+            Text(g, value, Theme.Print.Body, Theme.Ink, New RectangleF(x + 60, y, width - 60, h))
             Return y + h
         End Function
 

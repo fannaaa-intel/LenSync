@@ -22,7 +22,8 @@ Namespace Data
             "SELECT b.id, b.booking_no, b.customer_name, IFNULL(b.contact_no, '') AS contact_no, " &
             "IFNULL(b.customer_email, '') AS customer_email, b.package_id, IFNULL(p.name, '') AS package_name, " &
             "IFNULL(p.price, 0) AS package_price, b.schedule_at, b.downpayment, IFNULL(b.downpayment_method, '') AS downpayment_method, " &
-            "IFNULL(b.downpayment_ref, '') AS downpayment_ref, b.status, IFNULL(b.notes, '') AS notes, " &
+            "IFNULL(b.downpayment_ref, '') AS downpayment_ref, " &
+            "IF(b.downpayment > 0, IFNULL(b.downpayment_at, b.created_at), NULL) AS downpayment_at, b.status, IFNULL(b.notes, '') AS notes, " &
             "IFNULL(b.closed_reason, '') AS closed_reason, b.closed_at " &
             "FROM bookings b LEFT JOIN packages p ON p.id = b.package_id WHERE b.is_active = 1"
 
@@ -83,6 +84,7 @@ Namespace Data
                 .PackageName = Db.Str(r, "package_name"), .PackagePrice = Convert.ToDecimal(r("package_price")),
                 .ScheduleAt = Convert.ToDateTime(r("schedule_at")), .Downpayment = Convert.ToDecimal(r("downpayment")),
                 .DownpaymentMethod = Db.Str(r, "downpayment_method"), .DownpaymentRef = Db.Str(r, "downpayment_ref"),
+                .DownpaymentAt = Db.NullableDate(r, "downpayment_at"),
                 .Status = Db.Str(r, "status"), .Notes = Db.Str(r, "notes"),
                 .ClosedReason = Db.Str(r, "closed_reason"), .ClosedAt = Db.NullableDate(r, "closed_at")}
         End Function
@@ -91,8 +93,8 @@ Namespace Data
                                       status As String, createdBy As Integer) As Integer
             Const sql As String =
                 "INSERT INTO bookings (booking_no, customer_name, contact_no, customer_email, package_id, schedule_at, downpayment, " &
-                "downpayment_method, downpayment_ref, status, notes, created_by) VALUES (@no, @name, @contact, @email, @pkg, @at, @dp, " &
-                "@dpm, @dpr, @status, @notes, @by); SELECT LAST_INSERT_ID();"
+                "downpayment_method, downpayment_ref, downpayment_at, status, notes, created_by) VALUES (@no, @name, @contact, @email, @pkg, @at, @dp, " &
+                "@dpm, @dpr, IF(@dp > 0, NOW(), NULL), @status, @notes, @by); SELECT LAST_INSERT_ID();"
             Using cmd = Db.Command(conn, sql, tx, FieldParameters(b).Concat({
                     Db.P("@no", bookingNo), Db.P("@status", status), Db.P("@by", createdBy)}).ToArray())
                 Return Db.ConvertValue(Of Integer)(cmd.ExecuteScalar())
@@ -102,7 +104,9 @@ Namespace Data
         Public Shared Sub Update(conn As MySqlConnection, tx As MySqlTransaction, b As Booking)
             Const sql As String =
                 "UPDATE bookings SET customer_name = @name, contact_no = @contact, customer_email = @email, package_id = @pkg, " &
-                "schedule_at = @at, downpayment = @dp, downpayment_method = @dpm, downpayment_ref = @dpr, notes = @notes WHERE id = @id"
+                "schedule_at = @at, " &
+                "downpayment_at = IF(@dp = 0, NULL, IF(downpayment <> @dp OR NOT (downpayment_method <=> @dpm), NOW(), IFNULL(downpayment_at, created_at))), " &
+                "downpayment = @dp, downpayment_method = @dpm, downpayment_ref = @dpr, notes = @notes WHERE id = @id"
             Using cmd = Db.Command(conn, sql, tx, FieldParameters(b).Concat({Db.P("@id", b.Id)}).ToArray())
                 cmd.ExecuteNonQuery()
             End Using

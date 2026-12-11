@@ -82,14 +82,17 @@ Namespace Data
                 " GROUP BY u.id, u.full_name, u.username ORDER BY net DESC, u.full_name", Range(fromDay, toDay))
         End Function
 
-        ''' <summary>Billed lines of one item type (Package / Addon / Other), grouped by the name at the time of sale.</summary>
-        Public Shared Function ItemsByName(fromDay As Date, toDay As Date, itemType As String) As DataTable
+        ''' <summary>
+        ''' Billed lines grouped by the name at the time of sale: package lines, or every other line (Other items, plus
+        ''' the Addon lines of receipts from before add-ons were removed, so old periods still add up).
+        ''' </summary>
+        Public Shared Function ItemsByName(fromDay As Date, toDay As Date, packages As Boolean) As DataTable
             Return Db.Query(
                 "SELECT i.description AS name, SUM(i.qty) AS qty, COUNT(DISTINCT i.transaction_id) AS receipts, SUM(i.line_total) AS amount " &
                 "FROM transaction_items i JOIN transactions t ON t.id = i.transaction_id " &
-                "WHERE t.status = 'Completed' AND i.item_type = @type AND " & InPeriod &
+                "WHERE t.status = 'Completed' AND " & If(packages, "i.item_type = 'Package'", "i.item_type <> 'Package'") & " AND " & InPeriod &
                 " GROUP BY i.description ORDER BY amount DESC, i.description",
-                Range(fromDay, toDay).Concat({Db.P("@type", itemType)}).ToArray())
+                Range(fromDay, toDay))
         End Function
 
         ' ================================================================ report_logs

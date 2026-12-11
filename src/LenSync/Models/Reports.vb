@@ -1,4 +1,4 @@
-Option Strict On
+﻿Option Strict On
 Option Explicit On
 Option Infer On
 
@@ -35,7 +35,7 @@ Namespace Models
                 Case ReportType.Transactions : Return "Every receipt in the period with its total (tax included)."
                 Case ReportType.PaymentMethods : Return "Money received through Cash, GCash and Maya, counting both downpayments and balance payments."
                 Case ReportType.Staff : Return "Receipts, net sales, discounts given and tax collected for each cashier."
-                Case Else : Return "How often each package and add-on was billed, and the amount (before discounts and tax)."
+                Case Else : Return "How often each package and other item was billed, and the amount (before discounts and tax)."
             End Select
         End Function
 
@@ -67,7 +67,7 @@ Namespace Models
         Public Property AlignRight As Boolean
     End Class
 
-    ''' <summary>One table of a report (most reports have one; By package has packages and add-ons).</summary>
+    ''' <summary>One table of a report (most reports have one; By package has packages and other items).</summary>
     Public Class ReportTable
         Public Property Title As String = ""
         Public Property Columns As New List(Of ReportColumn)

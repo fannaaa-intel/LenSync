@@ -11,33 +11,27 @@ Imports LenSync.UI.Dialogs
 
 Namespace Modules.Settings
 
-    ''' <summary>Settings > Packages and Settings > Add-ons (same page, different columns).</summary>
+    ''' <summary>Settings > Packages. (Add-ons were removed in Dec 2026: extras are billed as Other items.)</summary>
     Public Class PricingPage
         Inherits ModulePage
 
-        Private ReadOnly _kind As PriceItemKind
         Private ReadOnly _search As New LsTextBox()
         Private ReadOnly _showInactive As New LsCheck("Show inactive")
         Private ReadOnly _grid As New LsGrid()
-        Private ReadOnly _btnNew As LsButton
+        Private ReadOnly _btnNew As New LsButton("New package", ButtonVariant.Primary)
         Private ReadOnly _btnEdit As New LsButton("Edit", ButtonVariant.Secondary)
         Private ReadOnly _btnActive As New LsButton("Deactivate", ButtonVariant.Secondary)
         Private _items As New List(Of PriceItem)
 
-        Public Sub New(kind As PriceItemKind)
-            MyBase.New(If(kind = PriceItemKind.Package, "Packages", "Add-ons"),
-                       If(kind = PriceItemKind.Package,
-                          "Packages customers can book. Price changes apply to new bills; past receipts keep their price.",
-                          "Extras added to a bill, like prints, frames or rush editing."))
-            _kind = kind
-            _btnNew = New LsButton(If(kind = PriceItemKind.Package, "New package", "New add-on"), ButtonVariant.Primary)
+        Public Sub New()
+            MyBase.New("Packages", "Packages customers can book. Price changes apply to new bills; past receipts keep their price.")
             AddAction(_btnNew)
-            _search.Placeholder = If(kind = PriceItemKind.Package, "Search packages", "Search add-ons")
+            _search.Placeholder = "Search packages"
             _search.FieldName = _search.Placeholder
             _showInactive.Width = _showInactive.PreferredWidth()
-            _grid.EmptyText = If(kind = PriceItemKind.Package, "No packages to show.", "No add-ons to show.")
+            _grid.EmptyText = "No packages to show."
             _grid.AddTextColumn("name", "Name", 26)
-            If kind = PriceItemKind.Package Then _grid.AddTextColumn("inclusions", "Inclusions", 46)
+            _grid.AddTextColumn("inclusions", "Inclusions", 46)
             _grid.AddTextColumn("price", "Price", 14, alignRight:=True)
             _grid.AddStatusColumn("status", "Status", 12)
             Controls.AddRange({_search, _showInactive, _btnEdit, _btnActive, _grid})
@@ -59,8 +53,7 @@ Namespace Modules.Settings
         End Sub
 
         Public Overrides Async Function ReloadAsync() As Task
-            Dim kind = _kind
-            Dim data = Await RunAsync(Function() PricingAdmin.List(kind), "Loading " & PricingAdmin.Noun(kind) & "s")
+            Dim data = Await RunAsync(Function() PricingAdmin.List(), "Loading packages")
             If data Is Nothing Then Return
             _items = data
             Fill()
@@ -75,13 +68,8 @@ Namespace Modules.Settings
                 If q.Length > 0 AndAlso item.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 AndAlso
                    item.Inclusions.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 Then Continue For
                 Dim status = If(item.IsActive, "Active", "Inactive")
-                Dim index As Integer
-                If _kind = PriceItemKind.Package Then
-                    index = _grid.Rows.Add(item.Name, item.Inclusions.Replace(vbCrLf, " · ").Replace(vbLf, " · "), Money.Format(item.Price), status)
-                    _grid.Rows(index).Cells("inclusions").ToolTipText = item.Inclusions
-                Else
-                    index = _grid.Rows.Add(item.Name, Money.Format(item.Price), status)
-                End If
+                Dim index = _grid.Rows.Add(item.Name, item.Inclusions.Replace(vbCrLf, " · ").Replace(vbLf, " · "), Money.Format(item.Price), status)
+                _grid.Rows(index).Cells("inclusions").ToolTipText = item.Inclusions
                 _grid.Rows(index).Tag = item
             Next
             If keepId <> 0 Then _grid.SelectWhere(Function(t) DirectCast(t, PriceItem).Id = keepId)
@@ -121,24 +109,24 @@ Namespace Modules.Settings
         ' ---------------------------------------------------------------- actions
         Private Async Sub CreateItem()
             Dim newId As Integer
-            Using dlg As New PriceItemDialog(_kind)
+            Using dlg As New PriceItemDialog()
                 If dlg.ShowCard() <> DialogResult.OK Then Return
                 newId = dlg.SavedId
             End Using
             Await ReloadAsync()
             Fill(newId)
-            Toast.Show($"{Capitalized()} added.", ToastKind.Success)
+            Toast.Show("Package added.", ToastKind.Success)
         End Sub
 
         Private Async Sub EditSelected()
             Dim item = Selected
             If item Is Nothing Then Return
-            Using dlg As New PriceItemDialog(_kind, item)
+            Using dlg As New PriceItemDialog(item)
                 If dlg.ShowCard() <> DialogResult.OK Then Return
             End Using
             Await ReloadAsync()
             Fill(item.Id)
-            Toast.Show($"{Capitalized()} saved.", ToastKind.Success)
+            Toast.Show("Package saved.", ToastKind.Success)
         End Sub
 
         Private Async Sub ToggleSelected()
@@ -147,20 +135,14 @@ Namespace Modules.Settings
             Dim activate = Not item.IsActive
             If Not activate AndAlso Not LsDialog.ConfirmDiscard(
                 $"'{item.Name}' will no longer be offered for new bookings and bills. Past receipts are not changed.",
-                $"Deactivate this {PricingAdmin.Noun(_kind)}?", "Keep active", "Deactivate") Then Return
-            Dim kind = _kind
+                "Deactivate this package?", "Keep active", "Deactivate") Then Return
             Dim id = item.Id
-            Dim result = Await RunAsync(Function() PricingAdmin.SetActive(kind, id, activate), "Changing status")
+            Dim result = Await RunAsync(Function() PricingAdmin.SetActive(id, activate), "Changing status")
             If result Is Nothing OrElse FormErrors.Show(result, Nothing) Then Return
             Await ReloadAsync()
             Fill(id)
             Toast.Show(If(activate, $"'{item.Name}' is available again.", $"'{item.Name}' was deactivated."), ToastKind.Success)
         End Sub
-
-        Private Function Capitalized() As String
-            Dim n = PricingAdmin.Noun(_kind)
-            Return Char.ToUpperInvariant(n(0)) & n.Substring(1)
-        End Function
 
     End Class
 

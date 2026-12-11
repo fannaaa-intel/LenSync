@@ -57,6 +57,7 @@ Namespace Models
         Private Sub New()
         End Sub
         Public Const Package As String = "Package"
+        ''' <summary>Old receipts only: add-ons were removed in Dec 2026 (extras are Other lines now).</summary>
         Public Const Addon As String = "Addon"
         Public Const Other As String = "Other"
     End Class
@@ -110,7 +111,7 @@ Namespace Models
     ''' <summary>One line on a bill (and on transaction_items once saved).</summary>
     Public Class BillLine
         Public Property ItemType As String = ItemTypes.Other
-        ''' <summary>packages.id or addons.id; Nothing for Other.</summary>
+        ''' <summary>packages.id (addons.id on old Addon lines); Nothing for Other.</summary>
         Public Property RefId As Integer?
         Public Property Description As String = ""
         Public Property Qty As Integer = 1
@@ -167,10 +168,11 @@ Namespace Models
         Public Property ChangeAmount As Decimal
     End Class
 
-    ''' <summary>What the bill opens with: the booking (still Unpaid), the add-ons to choose from and the tax rate.</summary>
+    ''' <summary>What the bill opens with: the booking (still Unpaid), the extras billed before and the tax rate.</summary>
     Public Class BillStart
         Public Property Booking As Booking
-        Public Property Addons As New List(Of PriceItem)
+        ''' <summary>Other item suggestions: past extras (Name = description, Price = last price), newest first.</summary>
+        Public Property PastExtras As New List(Of PriceItem)
         Public Property TaxRate As Decimal
     End Class
 

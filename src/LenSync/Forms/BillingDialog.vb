@@ -1,4 +1,4 @@
-Option Strict On
+﻿Option Strict On
 Option Explicit On
 Option Infer On
 
@@ -11,7 +11,7 @@ Imports LenSync.UI.Controls
 Imports LenSync.UI.Dialogs
 
 ''' <summary>
-''' Bill a finished shoot: the booked package plus add-ons and "Other" lines and the terms of payment (downpayment and
+''' Bill a finished shoot: the booked package plus "Other" lines (extras, suggested from past bills) and the terms of payment (downpayment and
 ''' balance) on the left; totals, discount and the payment (Cash | E-Payment: GCash / Maya) on the right; tax is added automatically at the studio's rate. "Complete payment"
 ''' confirms, then saves everything in one DB transaction (Billing.CompleteSale). The caller then shows the receipt.
 ''' "Void bill..." (VOID_SALE only) closes the unpaid bill with a reason instead, before any payment is recorded.
@@ -27,7 +27,7 @@ Public Class BillingDialog
     Private Const RightX As Integer = LeftW + ColGap
 
     Private ReadOnly _booking As Booking
-    Private ReadOnly _addons As List(Of PriceItem)
+    Private ReadOnly _pastExtras As List(Of PriceItem)
     Private ReadOnly _taxRate As Decimal
     Private ReadOnly _btnVoid As New LsButton("Void bill...", ButtonVariant.Ghost)
     Private ReadOnly _lines As New List(Of BillLine)
@@ -37,9 +37,6 @@ Public Class BillingDialog
     Private ReadOnly _lblItems As Label
     Private ReadOnly _lblCount As New Label()
     Private ReadOnly _grid As New LsGrid()
-    Private ReadOnly _addon As New LsSelect()
-    Private ReadOnly _txtQty As New LsTextBox()
-    Private ReadOnly _btnAdd As New LsButton("Add", ButtonVariant.Secondary)
     Private ReadOnly _btnOther As New LsButton("Other item...", ButtonVariant.Ghost)
     Private ReadOnly _btnRemove As New LsButton("Remove line", ButtonVariant.Ghost)
     Private ReadOnly _summary As New BillSummary()
@@ -66,9 +63,8 @@ Public Class BillingDialog
                    $"{start.Booking.CustomerName}  ·  {start.Booking.PackageName}  ·  shoot {BookingAdmin.FormatWhen(start.Booking.ScheduleAt)}",
                    "Complete payment", "Cancel", BodyW, BodyH, Theme.TitleLarge)
         Dim booking = start.Booking
-        Dim addons = start.Addons
         _booking = booking
-        _addons = addons
+        _pastExtras = start.PastExtras
         _taxRate = start.TaxRate
         _lines.AddRange(Billing.InitialLines(booking))
 
@@ -81,17 +77,17 @@ Public Class BillingDialog
         Body.Controls.Add(_lblCount)
 
         _grid.RowTemplate.Height = Theme.Dpi(38)
-        _grid.EmptyText = "No items yet. Add the package or an add-on below."
+        _grid.EmptyText = "No items yet. Add extras with Other item... below."
         _grid.AddTextColumn("item", "Item", 44)
         _grid.AddTextColumn("qty", "Qty", 13, alignRight:=True)
         _grid.AddTextColumn("price", "Price", 21, alignRight:=True)
         _grid.AddTextColumn("amount", "Amount", 22, alignRight:=True)
         _grid.AccessibleName = "Items on this bill"
-        _grid.Bounds = New Rectangle(0, Theme.Dpi(24), Theme.Dpi(LeftW), Theme.Dpi(196))
+        _grid.Bounds = New Rectangle(0, Theme.Dpi(24), Theme.Dpi(LeftW), Theme.Dpi(260))
         Body.Controls.Add(_grid)
 
         ' Terms of payment: what was paid before (downpayment) and what is paid now (balance).
-        Dim lblTerms = MakeLabel("Terms of payment", 0, 226, LeftW)
+        Dim lblTerms = MakeLabel("Terms of payment", 0, 290, LeftW)
         _lblTermsDp.Top = lblTerms.Bottom + Theme.Dpi(2)
         _lblTermsBal.Top = _lblTermsDp.Top + Theme.Dpi(22)
         For Each pair In {Tuple.Create("Downpayment", _lblTermsDp), Tuple.Create("Balance", _lblTermsBal)}
@@ -109,20 +105,6 @@ Public Class BillingDialog
         _lblTermsDp.Text = DownpaymentTerms(booking)
         _lblTermsDp.AccessibleName = "Downpayment: " & _lblTermsDp.Text
 
-        Dim addY = Theme.Dpi(310)
-        _addon.Placeholder = If(addons.Count > 0, "Choose an add-on", "No add-ons available")
-        _addon.FieldName = "Add-on"
-        _addon.SetItems(addons.Select(Function(a) a.Name), addons.Select(Function(a) Money.Format(a.Price)))
-        _addon.Enabled = addons.Count > 0
-        _addon.Bounds = New Rectangle(0, addY, Theme.Dpi(268), Theme.Dpi(40))
-        _txtQty.FieldName = "Quantity"
-        _txtQty.Filter = InputFilter.Digits
-        _txtQty.MaxLength = 3
-        _txtQty.Placeholder = "Qty"
-        _txtQty.Bounds = New Rectangle(_addon.Right + Theme.Dpi(8), addY, Theme.Dpi(64), Theme.Dpi(40))
-        _btnAdd.FitToText(84)
-        _btnAdd.Location = New Point(_txtQty.Right + Theme.Dpi(8), addY + (Theme.Dpi(40) - _btnAdd.Height) \ 2)
-        _btnAdd.Enabled = addons.Count > 0
         _btnOther.FitToText(110)
         _btnOther.Location = New Point(0, Theme.Dpi(374))
         _btnRemove.FitToText(110)
@@ -132,7 +114,7 @@ Public Class BillingDialog
         _btnVoid.Location = New Point(Theme.Dpi(LeftW) - _btnVoid.Width, Theme.Dpi(374))
         _btnVoid.Visible = Session.HasPermission(Permissions.VoidSale)
         _btnVoid.AccessibleDescription = "Void this unpaid bill with a reason. No receipt is issued."
-        Body.Controls.AddRange({_addon, _txtQty, _btnAdd, _btnOther, _btnRemove, _btnVoid})
+        Body.Controls.AddRange({_btnOther, _btnRemove, _btnVoid})
 
         ' ---------------- right: totals and payment
         _summary.Bounds = New Rectangle(Theme.Dpi(RightX), 0, Theme.Dpi(RightW), Theme.Dpi(218))
@@ -176,7 +158,6 @@ Public Class BillingDialog
                                           RemoveSelected()
                                       End If
                                   End Sub
-        AddHandler _btnAdd.Click, Sub() AddAddon()
         AddHandler _btnOther.Click, Sub() AddOther()
         AddHandler _btnRemove.Click, Sub() RemoveSelected()
         AddHandler _btnDiscount.Click, Sub() EditDiscount()
@@ -209,7 +190,7 @@ Public Class BillingDialog
 
     Protected Overrides Sub OnShown(e As EventArgs)
         MyBase.OnShown(e)
-        If _addons.Count > 0 Then _addon.Focus() Else _txtTendered.Focus()
+        _txtTendered.Focus()
     End Sub
 
     ' ---------------------------------------------------------------- bill lines
@@ -277,44 +258,9 @@ Public Class BillingDialog
         _btnOther.Enabled = Not full
     End Sub
 
-    Private Sub AddAddon()
-        Validator.Clear(_addon)
-        Validator.Clear(_txtQty)
-        If _addon.SelectedIndex < 0 Then
-            Validator.SetError(_addon, "Choose an add-on first.")
-            _addon.Focus()
-            Return
-        End If
-        Dim qty = 1
-        If _txtQty.Text.Trim().Length > 0 AndAlso Not Integer.TryParse(_txtQty.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, qty) Then qty = 0
-        Dim item = _addons(_addon.SelectedIndex)
-        Dim existing = _lines.FirstOrDefault(Function(l) l.ItemType = ItemTypes.Addon AndAlso l.RefId.HasValue AndAlso l.RefId.Value = item.Id)
-        Dim p = Billing.QtyProblem(If(existing Is Nothing, qty, existing.Qty + qty))
-        If p IsNot Nothing Then
-            Validator.SetError(_txtQty, p)
-            _txtQty.Focus()
-            Return
-        End If
-        If existing Is Nothing AndAlso _lines.Count >= Billing.MaxLines Then
-            Validator.SetError(_addon, $"A bill can have at most {Billing.MaxLines} lines.")
-            Return
-        End If
-        If existing IsNot Nothing Then
-            existing.Qty += qty
-        Else
-            existing = New BillLine With {.ItemType = ItemTypes.Addon, .RefId = item.Id, .Description = item.Name, .Qty = qty, .UnitPrice = item.Price}
-            _lines.Add(existing)
-        End If
-        _dirty = True
-        Validator.Clear(_grid)
-        _txtQty.Text = ""
-        RefreshBill(_lines.IndexOf(existing))
-        _addon.Focus()
-    End Sub
-
     Private Sub AddOther()
         If _lines.Count >= Billing.MaxLines Then Return
-        Using dlg As New OtherItemDialog()
+        Using dlg As New OtherItemDialog(_pastExtras)
             If dlg.ShowCard(Me) <> DialogResult.OK Then Return
             _lines.Add(dlg.Line)
         End Using
@@ -389,15 +335,6 @@ Public Class BillingDialog
         Dim problem As String = Nothing
         If _txtTendered.Text.Trim().Length > 0 AndAlso Money.TryParse(_txtTendered.Text, amount, problem) Then _txtTendered.Text = Money.FormatPlain(amount)
     End Sub
-
-    ''' <summary>Enter inside the add-on row adds the add-on instead of completing the payment.</summary>
-    Protected Overrides Function ProcessCmdKey(ByRef msg As Message, keyData As Keys) As Boolean
-        If keyData = Keys.Enter AndAlso Not IsBusy AndAlso (_addon.Focused OrElse _txtQty.ContainsFocus) Then
-            AddAddon()
-            Return True
-        End If
-        Return MyBase.ProcessCmdKey(msg, keyData)
-    End Function
 
     ''' <summary>Void the unpaid bill (asks for the reason). VoidBill checks VOID_SALE again.</summary>
     Private Sub VoidBill()

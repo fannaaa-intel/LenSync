@@ -145,12 +145,12 @@ Namespace Core
             Return BookingRepository.ListUnpaid()
         End Function
 
-        ''' <summary>The booking to bill (must still be Unpaid), the active add-ons to choose from and the tax rate.</summary>
+        ''' <summary>The booking to bill (must still be Unpaid), the extras billed before (Other item suggestions) and the tax rate.</summary>
         Public Shared Function StartBill(bookingId As Integer) As BillStart
             Session.Demand(Permissions.AddService)
             Return New BillStart With {
                 .Booking = BookingRepository.GetById(bookingId),
-                .Addons = PriceItemRepository.List(PriceItemKind.Addon).Where(Function(a) a.IsActive).ToList(),
+                .PastExtras = PriceItemRepository.PastExtras(),
                 .TaxRate = CurrentTaxRate()}
         End Function
 
@@ -197,15 +197,15 @@ Namespace Core
                 Return AdminResult.Fail("", $"This booking is {booking.Status.ToLowerInvariant()}, so it can't be billed. Refresh the list.")
             End If
 
-            ' Catalogue lines are re-priced from the database: a bill can never change a package or add-on price.
+            ' Package lines are re-priced from the database: a bill can never change a package price. Extras are Other
+            ' lines; Addon lines exist only on old receipts, so a new bill can't carry one.
             Dim lines As New List(Of BillLine)
             For Each source In req.Lines
                 Dim l = source.Clone()
                 l.Description = If(l.Description, "").Trim()
                 Select Case l.ItemType
-                    Case ItemTypes.Package, ItemTypes.Addon
-                        Dim kind = If(l.ItemType = ItemTypes.Package, PriceItemKind.Package, PriceItemKind.Addon)
-                        Dim item = If(l.RefId.HasValue, PriceItemRepository.GetById(kind, l.RefId.Value), Nothing)
+                    Case ItemTypes.Package
+                        Dim item = If(l.RefId.HasValue, PriceItemRepository.GetById(l.RefId.Value), Nothing)
                         If item Is Nothing Then Return AdminResult.Fail("lines", $"'{l.Description}' no longer exists. Remove it from the bill.")
                         l.Description = item.Name
                         l.UnitPrice = item.Price

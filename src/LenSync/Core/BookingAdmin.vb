@@ -1,4 +1,4 @@
-Option Strict On
+﻿Option Strict On
 Option Explicit On
 Option Infer On
 
@@ -67,7 +67,7 @@ Namespace Core
         ''' <summary>Packages that can be booked (active ones).</summary>
         Public Shared Function ActivePackages() As List(Of PriceItem)
             Session.Demand(Permissions.AddService)
-            Return PriceItemRepository.List(PriceItemKind.Package).Where(Function(p) p.IsActive).ToList()
+            Return PriceItemRepository.List().Where(Function(p) p.IsActive).ToList()
         End Function
 
         ' ================================================================ save
@@ -94,7 +94,7 @@ Namespace Core
             If Not b.PackageId.HasValue Then
                 result.AddError("package", "Choose a package.")
             Else
-                package = PriceItemRepository.GetById(PriceItemKind.Package, b.PackageId.Value)
+                package = PriceItemRepository.GetById(b.PackageId.Value)
                 Dim keptOld = existing IsNot Nothing AndAlso Nullable.Equals(existing.PackageId, b.PackageId)
                 If package Is Nothing Then
                     result.AddError("package", "That package no longer exists. Choose another.")

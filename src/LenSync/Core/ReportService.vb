@@ -189,11 +189,11 @@ Namespace Core
 
         Private Shared Function PackageTables(fromDay As Date, toDay As Date) As List(Of ReportTable)
             Dim result As New List(Of ReportTable)
-            For Each spec In {Tuple.Create(ItemTypes.Package, "Packages", "Package", "Times billed"),
-                              Tuple.Create(ItemTypes.Addon, "Add-ons", "Add-on", "Quantity"),
-                              Tuple.Create(ItemTypes.Other, "Other items", "Item", "Quantity")}
+            ' Extras (and old add-on lines) all show under "Other items"; the table is left out when there are none.
+            For Each spec In {Tuple.Create(True, "Packages", "Package", "Times billed"),
+                              Tuple.Create(False, "Other items", "Item", "Quantity")}
                 Dim rows = ReportRepository.ItemsByName(fromDay, toDay, spec.Item1)
-                If spec.Item1 = ItemTypes.Other AndAlso rows.Rows.Count = 0 Then Continue For
+                If Not spec.Item1 AndAlso rows.Rows.Count = 0 Then Continue For
                 Dim t As New ReportTable With {.Title = spec.Item2}
                 t.AddColumn(spec.Item3, 50)
                 t.AddColumn(spec.Item4, 16, True)

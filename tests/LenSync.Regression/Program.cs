@@ -493,7 +493,7 @@ static class Program
             (Permissions.AddService, 0, "Bookings"), (Permissions.AddService, 1, "Billing"), (Permissions.AddService, 2, "Sales"),
             (Permissions.Reports, 0, "Create report"), (Permissions.Reports, 1, "History"),
             (Permissions.Settings, 0, "Users"), (Permissions.Settings, 1, "Roles"), (Permissions.Settings, 2, "Packages"),
-            (Permissions.Settings, 3, "Add-ons"), (Permissions.Settings, 4, "Studio"), (Permissions.Settings, 5, "Email"),
+            (Permissions.Settings, 3, "Studio"), (Permissions.Settings, 4, "Email"),
         };
         foreach (var p in pages)
         {

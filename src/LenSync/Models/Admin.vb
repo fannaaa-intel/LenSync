@@ -39,7 +39,10 @@ Namespace Models
         Public Property LastLogin As DateTime?
     End Class
 
-    ''' <summary>A package (name, inclusions, price) or an add-on (name, price).</summary>
+    ''' <summary>
+    ''' A package (name, inclusions, price), or an item billed before (name = description, price = its last price).
+    ''' Add-ons were removed in Dec 2026; the addons table stays only so old receipts keep their lines.
+    ''' </summary>
     Public Class PriceItem
         Public Property Id As Integer
         Public Property Name As String = ""
@@ -47,11 +50,6 @@ Namespace Models
         Public Property Price As Decimal
         Public Property IsActive As Boolean
     End Class
-
-    Public Enum PriceItemKind
-        Package
-        Addon
-    End Enum
 
     ''' <summary>
     ''' Outcome of an admin action. On failure, Errors maps a field key (e.g. "username") to a user-facing message

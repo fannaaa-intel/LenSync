@@ -32,10 +32,8 @@ Namespace Core
         Public Const PackageUpdate As String = "PACKAGE_UPDATE"
         Public Const PackageDeactivate As String = "PACKAGE_DEACTIVATE"
         Public Const PackageActivate As String = "PACKAGE_ACTIVATE"
-        Public Const AddonCreate As String = "ADDON_CREATE"
-        Public Const AddonUpdate As String = "ADDON_UPDATE"
-        Public Const AddonDeactivate As String = "ADDON_DEACTIVATE"
-        Public Const AddonActivate As String = "ADDON_ACTIVATE"
+        ' ADDON_CREATE / ADDON_UPDATE / ADDON_DEACTIVATE / ADDON_ACTIVATE may appear in old audit rows (add-ons were
+        ' removed in Dec 2026); nothing writes them any more.
         Public Const StudioUpdate As String = "STUDIO_UPDATE"
         Public Const EmailSettingsUpdate As String = "EMAIL_SETTINGS_UPDATE"
         Public Const EmailTest As String = "EMAIL_TEST"

@@ -116,8 +116,8 @@ the content panel (with a short fade/slide). No separate windows for modules; di
 2. **Standalone system, integration-ready:** own users/roles; access is controlled per **module permission**.
 3. **One studio per installation.** Business name, address, contact, logo, owner signature live in `settings`.
    No `studio_id` columns.
-4. **Pricing:** admin maintains **packages** (name, inclusions, price) and **add-ons** (name, price) in Settings.
-   Staff may add an "Other" line with a manual description and price.
+4. **Pricing:** admin maintains **packages** (name, inclusions, price) in Settings. Extras are "Other" lines with a
+   manual description and price (suggested from past bills). Add-ons were removed 2026-12 (table kept for old receipts).
    **Discount:** fixed amount or percent, reason required, written to audit log.
 5. **Downpayment** is recorded on the booking. Add Service bills the **full remaining balance** (no installments).
    `Tax = (Σ items − discount) × tax rate` (rounded to the centavo); `Total = Σ items − discount + tax`;
@@ -321,7 +321,11 @@ CHECK constraints on statuses/methods/amounts. Status/method columns are `VARCHA
     (left column, grid shortened); receipt: inclusions under the package line (max 2 lines, current package text),
     "Paid via" = E-Payment label, TERMS OF PAYMENT block. Worst case (12 lines + inclusions + discount + logo) = 603 pt
     of 612. Narrow "Paid via" columns (Sales, Transactions report) still show the provider name only.
-  - [ ] Remove add-ons
+  - [x] Remove add-ons (item 11): Settings has no Add-ons tab, Billing has no add-on picker; `PriceItemKind` is gone
+    (PricingAdmin/PriceItemRepository/PriceItemDialog/PricingPage are package-only). New bills refuse `Addon` lines;
+    old ones still print and count. Other item suggests past extras (`PriceItemRepository.PastExtras`: completed
+    Other + old Addon lines, last price per description, loaded in `Billing.StartBill` as `BillStart.PastExtras`;
+    ↓ / F4 or the "↓ n used before" hint opens a PopupList). By package report: Packages + "Other items" (all non-package lines).
   - [ ] Billing-only bookings
   - [ ] Dashboard and reports
   - [ ] Admin code and larger type

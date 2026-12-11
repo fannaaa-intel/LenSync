@@ -134,7 +134,7 @@ class Bot
             if (tn == "LsDialogWindow" && (DateTime.Now - _seen[f]).TotalMilliseconds > 2500)
             {
                 Unexpected.Add($"{H.Field(f, "_title")}: {H.Field(f, "_message")}");
-                H.ClickLater(H.Field<Control>(f, "_primary"));
+                H.ClickLater(H.Field<Control>(f, "_yes"));
                 _seen.Remove(f);
                 return;
             }
@@ -146,7 +146,7 @@ class Bot
     {
         if (f.GetType().Name != "LsDialogWindow" || !((string)H.Field(f, "_title")).Contains(titleContains)) return false;
         inspect?.Invoke(f);
-        H.ClickLater(H.Field<Control>(f, yes ? "_primary" : "_secondary"));
+        H.ClickLater(H.Field<Control>(f, yes ? "_yes" : "_no"));
         return true;
     };
 
@@ -755,10 +755,13 @@ static class Program
         bot.Expect("deactivate: answer No", Bot.Message("Deactivate this account?", false, f =>
         {
             H.Snap(f, "ui-deactivate-confirm");
-            var yes = H.Field<LsButton>(f, "_primary").Text; var no = H.Field<LsButton>(f, "_secondary").Text;
+            var yesBtn = H.Field<LsButton>(f, "_yes"); var noBtn = H.Field<LsButton>(f, "_no");
             var msg = (string)H.Field(f, "_message");
-            H.Check("U19", "USA", "deactivate asks Yes/No ('No' is the safe default)", yes == "Yes, deactivate" && no == "No, keep active" && msg.StartsWith("Are you sure"),
-                $"{yes} / {no}; focused: {(H.Field<LsButton>(f, "_secondary").Focused ? "No" : H.Field<LsButton>(f, "_primary").Focused ? "Yes" : "none")}");
+            // Keep before Discard: the safe "No, keep active" is the primary (dark) button, first (left) and focused.
+            bool safeFirst = noBtn.Left < yesBtn.Left && noBtn.Kind == ButtonVariant.Primary && yesBtn.Kind == ButtonVariant.Secondary;
+            H.Check("U19", "USA", "deactivate asks Yes/No ('No, keep active' is the primary, first, focused)",
+                yesBtn.Text == "Yes, deactivate" && noBtn.Text == "No, keep active" && msg.StartsWith("Are you sure") && safeFirst && noBtn.Focused,
+                $"{yesBtn.Text} / {noBtn.Text}; safe first+primary: {safeFirst}; focused: {(noBtn.Focused ? "No" : yesBtn.Focused ? "Yes" : "none")}");
         }));
         H.Click(H.Field<LsButton>(users, "_btnActive"));
         await WaitFor(() => bot.Pending == 0, 8000); await Wait(1000);

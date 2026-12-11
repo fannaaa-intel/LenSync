@@ -145,9 +145,9 @@ Namespace Modules.Settings
             Dim item = Selected
             If item Is Nothing Then Return
             Dim activate = Not item.IsActive
-            If Not activate AndAlso Not LsDialog.Confirm(
+            If Not activate AndAlso Not LsDialog.ConfirmDiscard(
                 $"'{item.Name}' will no longer be offered for new bookings and bills. Past receipts are not changed.",
-                $"Deactivate this {PricingAdmin.Noun(_kind)}?", "Deactivate", "Keep active") Then Return
+                $"Deactivate this {PricingAdmin.Noun(_kind)}?", "Keep active", "Deactivate") Then Return
             Dim kind = _kind
             Dim id = item.Id
             Dim result = Await RunAsync(Function() PricingAdmin.SetActive(kind, id, activate), "Changing status")

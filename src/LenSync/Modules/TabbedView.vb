@@ -94,7 +94,7 @@ Namespace Modules
 
         Private Shared Function ConfirmLeave(page As ModulePage) As Boolean
             If Not page.HasUnsavedChanges Then Return True
-            If LsDialog.Confirm("Your changes on this tab haven't been saved.", "Discard changes?", "Discard", "Keep editing") Then
+            If LsDialog.ConfirmDiscard("Your changes on this tab haven't been saved.", "Discard changes?", "Keep editing", "Discard") Then
                 page.DiscardChanges()
                 Return True
             End If

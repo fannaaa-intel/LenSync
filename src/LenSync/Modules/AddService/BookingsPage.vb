@@ -210,9 +210,9 @@ Namespace Modules.AddService
                 Return
             End If
             If b.Status <> BookingStatus.Pending Then Return
-            If b.ScheduleAt.Date > Date.Today AndAlso Not LsDialog.Confirm(
+            If b.ScheduleAt.Date > Date.Today AndAlso Not LsDialog.ConfirmDiscard(
                 $"{b.BookingNo} is scheduled for {Display.Schedule(b.ScheduleAt)}. Mark the shoot as done now?",
-                "Shoot not due yet", "Mark as done", "Keep pending") Then Return
+                "Shoot not due yet", "Keep pending", "Mark as done") Then Return
             Dim id = b.Id
             Dim result = Await RunAsync(Function() BookingAdmin.MarkDone(id), "Marking shoot done")
             If result Is Nothing OrElse FormErrors.Show(result, Nothing) Then Return

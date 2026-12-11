@@ -313,7 +313,7 @@ CHECK constraints on statuses/methods/amounts. Status/method columns are `VARCHA
   Cashier = POS (confirmed with the user): bookings (new/edit/cancel with reason) + billing + payment + receipt, all under
   ADD_SERVICE; only void needs VOID_SALE. Open idea: rule for cancelling a booking that has a downpayment.
 - [ ] **Phase 8 – Panel revisions (2026-12):** spec in `docs/REVISIONS-2026-12.md`
-  - [ ] Quick UI fixes
+  - [x] Quick UI fixes (items 5, 15, 19: Billing header = booking no. in TitleLarge; PagePreview pill removed, "Ctrl + scroll to zoom" tag top-right; `LsDialog.ConfirmDiscard` = keep option primary/first/focused, used by Billing cancel, tab-leave, deactivate user/package, shoot-not-due)
   - [ ] Payments and receipt
   - [ ] Remove add-ons
   - [ ] Billing-only bookings

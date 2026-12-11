@@ -57,9 +57,10 @@ Public Class BillingDialog
     Public Property WasVoided As Boolean
 
     Public Sub New(start As BillStart)
-        MyBase.New("Billing", start.Booking.CustomerName,
-                   $"{start.Booking.BookingNo}  ·  {start.Booking.PackageName}  ·  shoot {BookingAdmin.FormatWhen(start.Booking.ScheduleAt)}",
-                   "Complete payment", "Cancel", BodyW, BodyH)
+        ' The booking no. is the heading (staff match it against the booking system); the customer goes under it.
+        MyBase.New("Billing", start.Booking.BookingNo,
+                   $"{start.Booking.CustomerName}  ·  {start.Booking.PackageName}  ·  shoot {BookingAdmin.FormatWhen(start.Booking.ScheduleAt)}",
+                   "Complete payment", "Cancel", BodyW, BodyH, Theme.TitleLarge)
         Dim booking = start.Booking
         Dim addons = start.Addons
         _booking = booking
@@ -354,8 +355,8 @@ Public Class BillingDialog
 
     Protected Overrides Sub OnSecondary()
         If IsBusy Then Return
-        If _dirty AndAlso Not LsDialog.Confirm("The items and payment details you entered will be discarded. The booking stays unpaid.",
-                                               "Discard this bill?", "Discard", "Keep billing") Then Return
+        If _dirty AndAlso Not LsDialog.ConfirmDiscard("The items and payment details you entered will be discarded. The booking stays unpaid.",
+                                                      "Discard this bill?", "Keep billing", "Discard") Then Return
         CloseCard(DialogResult.Cancel)
     End Sub
 

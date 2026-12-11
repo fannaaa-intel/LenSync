@@ -47,9 +47,21 @@ Namespace UI.Dialogs
             Return ShowCore(DialogKind.Confirm, title, message, yesText, noText)
         End Function
 
+        ''' <summary>
+        ''' Keep/discard-style prompt (also keep active / keep pending). The keep option is the primary (dark), first
+        ''' and focused button, so Enter and Esc both keep things as they are. Returns True only if the user picks
+        ''' <paramref name="discardText"/> (the discarding/destructive option).
+        ''' </summary>
+        Public Shared Function ConfirmDiscard(message As String, title As String,
+                                              Optional keepText As String = "Keep editing",
+                                              Optional discardText As String = "Discard") As Boolean
+            Return ShowCore(DialogKind.Confirm, title, message, discardText, keepText, safeIsPrimary:=True)
+        End Function
+
         Private Shared Function ShowCore(kind As DialogKind, title As String, message As String,
-                                         primaryText As String, secondaryText As String) As Boolean
-            Using dlg As New LsDialogWindow(kind, title, message, primaryText, secondaryText)
+                                         primaryText As String, secondaryText As String,
+                                         Optional safeIsPrimary As Boolean = False) As Boolean
+            Using dlg As New LsDialogWindow(kind, title, message, primaryText, secondaryText, safeIsPrimary)
                 dlg.ShowCard()
                 Return dlg.Choice
             End Using
@@ -87,8 +99,8 @@ Namespace UI.Dialogs
         Private ReadOnly _kind As DialogKind
         Private ReadOnly _title As String
         Private ReadOnly _message As String
-        Private ReadOnly _primary As LsButton
-        Private ReadOnly _secondary As LsButton
+        Private ReadOnly _yes As LsButton
+        Private ReadOnly _no As LsButton
 
         Private _iconCenter As PointF
         Private _iconDiameter As Single
@@ -105,23 +117,27 @@ Namespace UI.Dialogs
 
         Public Property Choice As Boolean
 
-        Public Sub New(kind As DialogKind, title As String, message As String, primaryText As String, secondaryText As String)
+        Public Sub New(kind As DialogKind, title As String, message As String, primaryText As String, secondaryText As String,
+                       Optional safeIsPrimary As Boolean = False)
             _kind = kind
             _title = If(title, "")
             _message = If(message, "")
             Text = _title
             StrongFrame = kind = DialogKind.Error OrElse kind = DialogKind.Warning
 
-            _primary = New LsButton(primaryText, ButtonVariant.Primary)
-            AddHandler _primary.Click, Sub() Finish(True)
-            If Not String.IsNullOrEmpty(secondaryText) Then
-                _secondary = New LsButton(secondaryText, ButtonVariant.Secondary)
-                AddHandler _secondary.Click, Sub() Finish(False)
-                Controls.Add(_secondary)
-                _secondary.TabIndex = 0
-                _primary.TabIndex = 1
+            ' The "no" button is always first (left) and focused; safeIsPrimary also gives it the dark primary style.
+            Dim hasNo = Not String.IsNullOrEmpty(secondaryText)
+            Dim noIsPrimary = hasNo AndAlso safeIsPrimary
+            _yes = New LsButton(primaryText, If(noIsPrimary, ButtonVariant.Secondary, ButtonVariant.Primary))
+            AddHandler _yes.Click, Sub() Finish(True)
+            If hasNo Then
+                _no = New LsButton(secondaryText, If(noIsPrimary, ButtonVariant.Primary, ButtonVariant.Secondary))
+                AddHandler _no.Click, Sub() Finish(False)
+                Controls.Add(_no)
+                _no.TabIndex = 0
+                _yes.TabIndex = 1
             End If
-            Controls.Add(_primary)
+            Controls.Add(_yes)
 
             AddHandler _countdownTimer.Tick, AddressOf OnCountdownTick
             BuildLayout()
@@ -155,27 +171,27 @@ Namespace UI.Dialogs
             End If
 
             y += Theme.Dpi(28)
-            If _secondary IsNot Nothing Then
-                _primary.FitToText(128)
-                _secondary.FitToText(128)
-                Dim bw = Math.Max(_primary.Width, _secondary.Width)
-                _primary.Width = bw
-                _secondary.Width = bw
+            If _no IsNot Nothing Then
+                _yes.FitToText(128)
+                _no.FitToText(128)
+                Dim bw = Math.Max(_yes.Width, _no.Width)
+                _yes.Width = bw
+                _no.Width = bw
                 Dim gap = Theme.Dpi(10)
                 Dim x0 = (w - (bw * 2 + gap)) \ 2
-                _secondary.Location = New Point(x0, y)
-                _primary.Location = New Point(x0 + bw + gap, y)
+                _no.Location = New Point(x0, y)
+                _yes.Location = New Point(x0 + bw + gap, y)
             Else
-                _primary.FitToText(150)
-                _primary.Location = New Point((w - _primary.Width) \ 2, y)
+                _yes.FitToText(150)
+                _yes.Location = New Point((w - _yes.Width) \ 2, y)
             End If
-            y += _primary.Height + Theme.Dpi(32)
+            y += _yes.Height + Theme.Dpi(32)
 
             ClientSize = New Size(w, y)
         End Sub
 
         Protected Overrides Sub OnShown(e As EventArgs)
-            If _secondary IsNot Nothing Then _secondary.Focus() Else _primary.Focus()
+            If _no IsNot Nothing Then _no.Focus() Else _yes.Focus()
             MyBase.OnShown(e)
         End Sub
 

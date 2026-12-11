@@ -24,6 +24,7 @@ Namespace UI.Dialogs
         Private _caption As String
         Private _heading As String
         Private _subtitle As String
+        Private ReadOnly _headingFont As Font
         Private ReadOnly _bodyWidth As Integer          ' device px
         Private _bodyHeight As Integer                  ' device px (animated)
         Private _captionTop As Integer
@@ -33,8 +34,10 @@ Namespace UI.Dialogs
         Private ReadOnly _heightTween As New Tween()
 
         Protected Sub New(caption As String, heading As String, subtitle As String,
-                          primaryText As String, secondaryText As String, bodyWidth As Integer, bodyHeight As Integer)
+                          primaryText As String, secondaryText As String, bodyWidth As Integer, bodyHeight As Integer,
+                          Optional headingFont As Font = Nothing)
             _caption = caption
+            _headingFont = If(headingFont, Theme.TitleSmall)
             _heading = heading
             _subtitle = subtitle
             _bodyWidth = Theme.Dpi(bodyWidth)
@@ -153,7 +156,7 @@ Namespace UI.Dialogs
             _captionTop = y
             y += Theme.Caption.Height + Theme.Dpi(6)
             Const wrap As TextFormatFlags = TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix Or TextFormatFlags.TextBoxControl Or TextFormatFlags.NoPadding
-            Dim headH = TextRenderer.MeasureText(_heading, Theme.TitleSmall, New Size(textW, Integer.MaxValue), wrap).Height
+            Dim headH = TextRenderer.MeasureText(_heading, _headingFont, New Size(textW, Integer.MaxValue), wrap).Height
             _headingRect = New Rectangle(pad, y, textW, headH)
             y += headH
             If Not String.IsNullOrEmpty(_subtitle) Then
@@ -184,7 +187,7 @@ Namespace UI.Dialogs
             Gfx.DrawTracked(g, If(_caption, "").ToUpperInvariant(), Theme.Caption, Theme.Slate, pad, _captionTop, Theme.Dpi(2.2F))
             ' NoPadding keeps heading and subtitle flush with the caption and the field labels.
             Const flags As TextFormatFlags = TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix Or TextFormatFlags.TextBoxControl Or TextFormatFlags.NoPadding
-            TextRenderer.DrawText(g, _heading, Theme.TitleSmall, _headingRect, Theme.Ink, flags)
+            TextRenderer.DrawText(g, _heading, _headingFont, _headingRect, Theme.Ink, flags)
             If Not _subtitleRect.IsEmpty Then
                 TextRenderer.DrawText(g, _subtitle, Theme.Body, _subtitleRect, Theme.Slate, flags)
             End If

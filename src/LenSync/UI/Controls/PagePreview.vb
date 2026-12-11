@@ -20,7 +20,7 @@ Namespace UI.Controls
     ''' On-screen preview of a printed document, one page at a time. Pages are drawn by the caller (the same drawing
     ''' that prints) and cached at the current size. No visible scrollbars: the wheel or Up/Down scroll, a quiet tag says
     ''' when more is below, PageUp/PageDown change page.
-    ''' Zoom: the "−  Fit width  +" pill at the top right (the middle toggles Fit width / Whole page), Ctrl+wheel (zooms
+    ''' Zoom (no on-screen buttons; a faint "Ctrl + scroll to zoom" hint sits in the top-right corner): Ctrl+wheel (zooms
     ''' toward the mouse), Ctrl+Plus / Ctrl+Minus / Ctrl+0. Zoomed in, drag the page or use Shift+wheel / Left / Right to
     ''' move around. With no document it shows a message inside viewfinder brackets.
     ''' </summary>
@@ -57,13 +57,10 @@ Namespace UI.Controls
         Private _zoomT As Double = 1
         Private _zoomFromW As Integer
 
-        ' Mouse: pill segments (0 = zoom out, 1 = fit toggle, 2 = zoom in) and drag-to-move.
-        Private _hoverSeg As Integer = -1
-        Private _pressedSeg As Integer = -1
+        ' Mouse: drag-to-move.
         Private _dragging As Boolean
         Private _dragStart As Point
         Private _dragScroll As Point
-        Private ReadOnly _tip As New ToolTip() With {.InitialDelay = 500, .ShowAlways = True}
 
         Public Event PageChanged As EventHandler
         Public Event ZoomChanged As EventHandler
@@ -181,7 +178,7 @@ Namespace UI.Controls
             End Get
         End Property
 
-        ''' <summary>What the pill shows: "Fit width", "Whole page" or "125%".</summary>
+        ''' <summary>The zoom in words: "Fit width", "Whole page" or "125%".</summary>
         Public ReadOnly Property ZoomText As String
             Get
                 Select Case _zoomMode
@@ -249,7 +246,7 @@ Namespace UI.Controls
             Dim fitP = ZoomFor(PreviewZoom.WholePage)
             Dim candidates As New List(Of Tuple(Of PreviewZoom, Double)) From {Tuple.Create(PreviewZoom.FitWidth, fitW)}
             If Math.Abs(fitP - fitW) >= 0.01 Then candidates.Add(Tuple.Create(PreviewZoom.WholePage, fitP))
-            ' A fixed step at (almost) a fit size is left out, so the pill says "Fit width" rather than "75%" for it.
+            ' A fixed step at (almost) a fit size is left out, so the zoom reads "Fit width" rather than "75%" for it.
             For Each s In Steps
                 If Math.Abs(s - fitW) >= 0.02 AndAlso Math.Abs(s - fitP) >= 0.02 Then candidates.Add(Tuple.Create(PreviewZoom.Fixed, s))
             Next
@@ -395,67 +392,6 @@ Namespace UI.Controls
             Invalidate()
         End Sub
 
-        ' ---------------------------------------------------------------- zoom pill
-        Private ReadOnly Property ShowPill As Boolean
-            Get
-                Return _pageCount > 0 AndAlso Width > PillBounds.Width + Theme.Dpi(40)
-            End Get
-        End Property
-
-        Private ReadOnly Property PillBounds As Rectangle
-            Get
-                Dim w = Theme.Dpi(34) * 2 + Theme.Dpi(88)
-                Dim h = Theme.Dpi(32)
-                Return New Rectangle(Width - w - Theme.Dpi(12), Theme.Dpi(10), w, h)
-            End Get
-        End Property
-
-        Private Function SegmentBounds(index As Integer) As Rectangle
-            Dim p = PillBounds
-            Dim side = Theme.Dpi(34)
-            Select Case index
-                Case 0 : Return New Rectangle(p.X, p.Y, side, p.Height)
-                Case 2 : Return New Rectangle(p.Right - side, p.Y, side, p.Height)
-                Case Else : Return New Rectangle(p.X + side, p.Y, p.Width - side * 2, p.Height)
-            End Select
-        End Function
-
-        Private Function SegmentAt(pt As Point) As Integer
-            If Not ShowPill OrElse Not PillBounds.Contains(pt) Then Return -1
-            For i = 0 To 2
-                If SegmentBounds(i).Contains(pt) Then Return i
-            Next
-            Return -1
-        End Function
-
-        Private Function SegmentEnabled(index As Integer) As Boolean
-            Select Case index
-                Case 0 : Return CanZoomOut
-                Case 2 : Return CanZoomIn
-                Case Else : Return True
-            End Select
-        End Function
-
-        Private Sub ActivateSegment(index As Integer)
-            Select Case index
-                Case 0 : ZoomOut()
-                Case 2 : ZoomIn()
-                Case 1 : SetZoomMode(If(_zoomMode = PreviewZoom.FitWidth, PreviewZoom.WholePage, PreviewZoom.FitWidth))
-            End Select
-        End Sub
-
-        Private Sub SetHoverSegment(index As Integer)
-            If index = _hoverSeg Then Return
-            _hoverSeg = index
-            Select Case index
-                Case 0 : _tip.SetToolTip(Me, "Zoom out (Ctrl+Minus)")
-                Case 2 : _tip.SetToolTip(Me, "Zoom in (Ctrl+Plus, or Ctrl+mouse wheel)")
-                Case 1 : _tip.SetToolTip(Me, If(_zoomMode = PreviewZoom.FitWidth, "Show the whole page", "Fit the page to the width (Ctrl+0)"))
-                Case Else : _tip.SetToolTip(Me, "")
-            End Select
-            Invalidate(PillBounds)
-        End Sub
-
         Private Sub UpdateAccessibleText()
             AccessibleDescription = If(_pageCount = 0, _message,
                 $"Page {_index + 1} of {_pageCount}, zoom {ZoomText}. Ctrl+Plus and Ctrl+Minus zoom, Ctrl+0 fits the width.")
@@ -466,11 +402,6 @@ Namespace UI.Controls
             MyBase.OnMouseDown(e)
             Focus()
             If e.Button <> MouseButtons.Left Then Return
-            Dim seg = SegmentAt(e.Location)
-            If seg >= 0 Then
-                _pressedSeg = seg
-                Return
-            End If
             If CanMove Then
                 _dragging = True
                 _dragStart = e.Location
@@ -491,9 +422,7 @@ Namespace UI.Controls
                 Invalidate()
                 Return
             End If
-            Dim seg = SegmentAt(e.Location)
-            SetHoverSegment(seg)
-            Cursor = If(seg >= 0, If(SegmentEnabled(seg), Cursors.Hand, Cursors.Default), If(CanMove, Cursors.SizeAll, Cursors.Default))
+            Cursor = If(CanMove, Cursors.SizeAll, Cursors.Default)
         End Sub
 
         Protected Overrides Sub OnMouseUp(e As MouseEventArgs)
@@ -501,17 +430,7 @@ Namespace UI.Controls
             If _dragging Then
                 _dragging = False
                 Cursor = If(CanMove, Cursors.SizeAll, Cursors.Default)
-                Return
             End If
-            Dim seg = SegmentAt(e.Location)
-            If e.Button = MouseButtons.Left AndAlso seg >= 0 AndAlso seg = _pressedSeg AndAlso SegmentEnabled(seg) Then ActivateSegment(seg)
-            _pressedSeg = -1
-            Invalidate(PillBounds)
-        End Sub
-
-        Protected Overrides Sub OnMouseLeave(e As EventArgs)
-            MyBase.OnMouseLeave(e)
-            SetHoverSegment(-1)
         End Sub
 
         Protected Overrides Sub OnMouseWheel(e As MouseEventArgs)
@@ -612,7 +531,7 @@ Namespace UI.Controls
                 PaintMessage(g, If(_failed, "The preview couldn't be drawn. You can still print the report.", _message))
             Else
                 PaintPage(g, bmp)
-                If ShowPill Then PaintPill(g)
+                PaintZoomHint(g)
             End If
             If Focused Then
                 Using p As New Pen(Theme.Silver, Theme.Dpi(1.0F)) With {.DashStyle = DashStyle.Dot}
@@ -660,50 +579,21 @@ Namespace UI.Controls
             If _busy Then DrawTag(g, "Updating preview...", TagPlace.TopLeft)
         End Sub
 
-        Private Sub PaintPill(g As Graphics)
-            Dim p = PillBounds
-            Dim radius = p.Height / 2.0F
-            Using path = Gfx.RoundedRect(p, radius)
-                Using b As New SolidBrush(Color.FromArgb(245, Theme.White))
-                    g.FillPath(b, path)
-                End Using
-                Dim oldClip = g.Clip
-                g.SetClip(path, CombineMode.Intersect)
-                If _hoverSeg >= 0 AndAlso SegmentEnabled(_hoverSeg) Then
-                    Using b As New SolidBrush(If(_pressedSeg = _hoverSeg, Theme.MistPressed, Theme.SnowHover))
-                        g.FillRectangle(b, SegmentBounds(_hoverSeg))
-                    End Using
-                End If
-                g.Clip = oldClip
-                oldClip.Dispose()
-                Using pen As New Pen(Theme.Mist)
-                    g.DrawPath(pen, path)
-                    Dim inset = Theme.Dpi(7)
-                    For Each i In {0, 1}
-                        Dim sx = SegmentBounds(i).Right
-                        g.DrawLine(pen, sx, p.Y + inset, sx, p.Bottom - inset)
-                    Next
-                End Using
-            End Using
-            ' Minus and plus as drawn lines (crisp at any DPI).
-            Dim arm = Theme.Dpi(5.0F)
-            For Each i In {0, 2}
-                Dim r = SegmentBounds(i)
-                Dim cx = r.X + r.Width / 2.0F
-                Dim cy = r.Y + r.Height / 2.0F
-                Using pen As New Pen(If(SegmentEnabled(i), Theme.Ink, Theme.Silver), Theme.Dpi(1.6F)) With {.StartCap = LineCap.Round, .EndCap = LineCap.Round}
-                    g.DrawLine(pen, cx - arm, cy, cx + arm, cy)
-                    If i = 2 Then g.DrawLine(pen, cx, cy - arm, cx, cy + arm)
-                End Using
-            Next
-            TextRenderer.DrawText(g, ZoomText, Theme.LabelBold, SegmentBounds(1), Theme.Charcoal,
-                                  TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix Or TextFormatFlags.SingleLine)
+
+        ''' <summary>Faint top-right hint (replaces the zoom buttons); shows the zoom level once it isn't "Fit width".</summary>
+        Private Sub PaintZoomHint(g As Graphics)
+            Dim text = If(_zoomMode = PreviewZoom.FitWidth, "Ctrl + scroll to zoom", $"{ZoomText}  ·  Ctrl + 0 to fit")
+            Dim sz = TextRenderer.MeasureText(text, Theme.Hint)
+            ' Hidden when the preview is too narrow to keep it clear of the "Updating preview..." tag.
+            If Width < sz.Width * 2 + Theme.Dpi(80) Then Return
+            DrawTag(g, text, TagPlace.TopRight)
         End Sub
 
         Private Enum TagPlace
             BottomRight
             BottomLeft
             TopLeft
+            TopRight
         End Enum
 
         Private Sub DrawTag(g As Graphics, text As String, place As TagPlace)
@@ -711,8 +601,10 @@ Namespace UI.Controls
             Dim padX = Theme.Dpi(10)
             Dim w = sz.Width + padX * 2
             Dim h = sz.Height + Theme.Dpi(6)
-            Dim x = If(place = TagPlace.BottomRight, Width - w - Theme.Dpi(12), Theme.Dpi(12))
-            Dim y = If(place = TagPlace.TopLeft, Theme.Dpi(10), Height - h - Theme.Dpi(12))
+            Dim right = place = TagPlace.BottomRight OrElse place = TagPlace.TopRight
+            Dim top = place = TagPlace.TopLeft OrElse place = TagPlace.TopRight
+            Dim x = If(right, Width - w - Theme.Dpi(12), Theme.Dpi(12))
+            Dim y = If(top, Theme.Dpi(10), Height - h - Theme.Dpi(12))
             Dim r As New Rectangle(x, y, w, h)
             Using path = Gfx.RoundedRect(r, r.Height / 2.0F)
                 Using b As New SolidBrush(Color.FromArgb(240, Theme.White))
@@ -742,7 +634,6 @@ Namespace UI.Controls
                 _scrollTween.Dispose()
                 _pageTween.Dispose()
                 _zoomTween.Dispose()
-                _tip.Dispose()
                 DropBitmap()
             End If
             MyBase.Dispose(disposing)

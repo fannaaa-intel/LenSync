@@ -17,7 +17,7 @@ Namespace UI.Controls
 
         ''' <summary>
         ''' Status texts drawn as a solid ink pill (the state that matters most on that list, e.g. "Active" or
-        ''' "Unpaid"); every other status is an outline. Weight, not color, carries the meaning.
+        ''' "Needs downpayment"); every other status is an outline. Weight, not color, carries the meaning.
         ''' </summary>
         Public ReadOnly Property SolidStatuses As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {"Active"}
 

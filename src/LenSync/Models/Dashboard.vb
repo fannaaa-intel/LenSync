@@ -35,10 +35,10 @@ Namespace Models
         Public Property Recent As New List(Of SaleSummary)
         Public Property LoadedAt As DateTime
 
-        ''' <summary>Today's shoots that haven't been marked done yet.</summary>
-        Public ReadOnly Property ShootsPending As Integer
+        ''' <summary>Today's shoots that aren't fully paid yet (Approved).</summary>
+        Public ReadOnly Property ShootsToBill As Integer
             Get
-                Return Schedule.Where(Function(b) b.Status = BookingStatus.Pending).Count()
+                Return Schedule.Where(Function(b) b.Status = BookingStatus.Approved).Count()
             End Get
         End Property
     End Class

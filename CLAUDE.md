@@ -326,7 +326,15 @@ CHECK constraints on statuses/methods/amounts. Status/method columns are `VARCHA
     old ones still print and count. Other item suggests past extras (`PriceItemRepository.PastExtras`: completed
     Other + old Addon lines, last price per description, loaded in `Billing.StartBill` as `BillStart.PastExtras`;
     ↓ / F4 or the "↓ n used before" hint opens a PopupList). By package report: Packages + "Other items" (all non-package lines).
-  - [ ] Billing-only bookings
+  - [x] Billing-only bookings (items 1-4, 6-8; existing DBs: run `database/migrations/2026-12-11_billing-only.sql` after
+    the other two migrations — all three are safe to re-run in order). Status `Approved` replaces `Unpaid`; `Pending`
+    is the booking system's and every `BookingRepository` query leaves it out. `bookings.source` = Booking system / Walk-in.
+    Screen status = `Booking.DisplayStatus` (Needs downpayment / Downpaid / Fully paid / Voided / Cancelled). Bookings tab:
+    Bill now, Record downpayment (`Forms\DownpaymentDialog`, `BookingAdmin.RecordDownpayment`, audit DOWNPAYMENT), History
+    (`Forms\BookingHistoryDialog`, also a click on the status pill; `BookingAdmin.History` from bookings + transactions +
+    audit_logs), "Paid via" column. Billing tab: "Walk-in bill" (`Forms\WalkInDialog`, `BookingAdmin.CreateWalkIn`, audit
+    WALKIN_CREATE) opens the bill right away. BookingDialog, BookingAdmin.Save/MarkDone/Cancel removed.
+    `tests\LenSync.Regression\Program.cs` still calls the removed APIs: fix it in "Regression and docs".
   - [ ] Dashboard and reports
   - [ ] Admin code and larger type
   - [ ] Regression and docs

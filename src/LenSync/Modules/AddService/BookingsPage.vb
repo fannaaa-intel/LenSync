@@ -12,62 +12,67 @@ Imports LenSync.UI.Dialogs
 Namespace Modules.AddService
 
     ''' <summary>
-    ''' Add Service > Bookings: schedule shoots and record downpayments. "Shoot done" moves a booking to Billing;
-    ''' on a booking that's already done the same button reads "Bill now".
+    ''' Add Service > Bookings (billing-only): approved bookings from the booking system and walk-ins, with a
+    ''' payment-based status. Bill now, record a downpayment, or open a booking's status history. Creating, editing and
+    ''' cancelling bookings belongs to the booking system.
     ''' </summary>
     Public Class BookingsPage
         Inherits ModulePage
 
-        Private Shared ReadOnly Filters As BookingFilter() = {BookingFilter.Open, BookingFilter.Paid, BookingFilter.Cancelled, BookingFilter.Voided, BookingFilter.All}
+        Private Shared ReadOnly Filters As BookingFilter() = {BookingFilter.Open, BookingFilter.Paid, BookingFilter.Voided, BookingFilter.Cancelled, BookingFilter.All}
 
         Private ReadOnly _search As New LsTextBox()
         Private ReadOnly _filter As New LsChoice()
         Private ReadOnly _grid As New LsGrid()
-        Private ReadOnly _btnNew As New LsButton("New booking", ButtonVariant.Primary)
-        Private ReadOnly _btnEdit As New LsButton("Edit", ButtonVariant.Secondary)
-        Private ReadOnly _btnNext As New LsButton("Shoot done", ButtonVariant.Secondary)
-        Private ReadOnly _btnCancel As New LsButton("Cancel booking", ButtonVariant.Secondary)
+        Private ReadOnly _btnBill As New LsButton("Bill now", ButtonVariant.Primary)
+        Private ReadOnly _btnDp As New LsButton("Record downpayment", ButtonVariant.Secondary)
+        Private ReadOnly _btnHistory As New LsButton("History", ButtonVariant.Secondary)
         Private _bookings As New List(Of Booking)
         Private _busy As Boolean
 
         Public Sub New()
-            MyBase.New("Bookings", "Schedule shoots and record downpayments. Mark a shoot done when it's finished so it can be billed.")
-            AddAction(_btnNew)
+            MyBase.New("Bookings", "Approved bookings from the booking system and walk-ins. Record downpayments, bill them, and check each booking's history.")
             _search.Placeholder = "Search bookings"
             _search.FieldName = "Search bookings"
             _search.Icon = LineIcon.Search
-            _filter.SetItems({"Open", "Paid", "Cancelled", "Voided", "All"})
+            _filter.SetItems({"Open", "Fully paid", "Voided", "Cancelled", "All"})
             _filter.AccessibleName = "Show bookings"
-            _filter.Width = Theme.Dpi(370)
-            _btnEdit.FitToText(90)
-            _btnNext.FitToText(120)
+            _filter.Width = Theme.Dpi(400)
+            _btnBill.FitToText(110)
+            _btnDp.FitToText(150)
+            _btnHistory.FitToText(90)
             _grid.EmptyText = "No bookings to show."
             _grid.SolidStatuses.Clear()
-            _grid.SolidStatuses.Add(BookingStatus.Unpaid)
+            _grid.SolidStatuses.Add(BookingStatus.NeedsDownpayment)
             _grid.AddTextColumn("no", "Booking no.", 16)
             _grid.AddTextColumn("customer", "Customer", 20)
             _grid.AddTextColumn("package", "Package", 17)
             _grid.AddTextColumn("schedule", "Schedule", 20)
             _grid.AddTextColumn("dp", "Downpaid", 14, alignRight:=True)
+            _grid.AddTextColumn("paidvia", "Paid via", 17)
             ' Cancelled / voided lists show why (the reason is required when closing a booking).
             _grid.AddTextColumn("reason", "Reason", 24)
-            _grid.AddStatusColumn("status", "Status", 13)
-            Controls.AddRange({_search, _filter, _btnEdit, _btnNext, _btnCancel, _grid})
+            ' "Needs downpayment" must fit as a whole pill.
+            _grid.AddStatusColumn("status", "Status", 19).MinimumWidth = Theme.Dpi(175)
+            Controls.AddRange({_search, _filter, _btnHistory, _btnDp, _btnBill, _grid})
 
             AddHandler _search.TextChanged, Sub() Fill()
             AddHandler _filter.SelectedIndexChanged, Sub() ReloadQuietly()
             AddHandler _grid.SelectionChanged, Sub() UpdateButtons()
-            AddHandler _grid.CellDoubleClick, Sub(s, e) If e.RowIndex >= 0 Then EditSelected()
+            AddHandler _grid.CellDoubleClick, Sub(s, e) If e.RowIndex >= 0 Then DefaultAction()
+            ' Clicking the status pill opens the booking's history.
+            AddHandler _grid.CellClick, Sub(s, e)
+                                            If e.RowIndex >= 0 AndAlso e.ColumnIndex >= 0 AndAlso _grid.Columns(e.ColumnIndex).Name = "status" Then ShowHistory()
+                                        End Sub
             AddHandler _grid.KeyDown, Sub(s, e)
                                           If e.KeyCode = Keys.Enter Then
                                               e.Handled = True
-                                              EditSelected()
+                                              DefaultAction()
                                           End If
                                       End Sub
-            AddHandler _btnNew.Click, Sub() CreateBooking()
-            AddHandler _btnEdit.Click, Sub() EditSelected()
-            AddHandler _btnNext.Click, Sub() NextStep()
-            AddHandler _btnCancel.Click, Sub() CancelSelected()
+            AddHandler _btnBill.Click, Sub() BillSelected()
+            AddHandler _btnDp.Click, Sub() RecordDownpayment()
+            AddHandler _btnHistory.Click, Sub() ShowHistory()
             _filter.SelectedIndex = 0
             UpdateButtons()
         End Sub
@@ -100,6 +105,12 @@ Namespace Modules.AddService
             Await ReloadAsync()
         End Sub
 
+        ''' <summary>"GCash · Ref 1234", "Cash", or "—" (provider only: the column is narrow).</summary>
+        Private Shared Function PaidVia(b As Booking) As String
+            If b.Downpayment <= 0D OrElse b.DownpaymentMethod.Length = 0 Then Return "—"
+            Return b.DownpaymentMethod & If(b.DownpaymentRef.Length > 0, " · Ref " & b.DownpaymentRef, "")
+        End Function
+
         Private Sub Fill(Optional selectId As Integer = 0)
             Dim keepId = If(selectId <> 0, selectId, If(Selected?.Id, 0))
             Dim q = _search.Text.Trim()
@@ -110,21 +121,24 @@ Namespace Modules.AddService
                 Dim dp = If(b.Downpayment > 0D, Money.Format(b.Downpayment), "—")
                 Dim reason = If(b.ClosedReason.Length > 0, b.ClosedReason, "—")
                 Dim i = _grid.Rows.Add(b.BookingNo, b.CustomerName, If(b.PackageName.Length > 0, b.PackageName, "—"),
-                                       Display.Schedule(b.ScheduleAt), dp, reason, b.Status)
+                                       Display.Schedule(b.ScheduleAt), dp, PaidVia(b), reason, b.DisplayStatus)
                 _grid.Rows(i).Tag = b
+                _grid.Rows(i).Cells("status").ToolTipText = "Click to see the history"
                 If b.ClosedReason.Length > 0 Then
                     Dim closed = If(b.ClosedAt.HasValue, $"{b.Status} {Display.Stamp(b.ClosedAt.Value)}: ", $"{b.Status}: ")
                     _grid.Rows(i).Cells("reason").ToolTipText = closed & b.ClosedReason
-                    _grid.Rows(i).Cells("status").ToolTipText = closed & b.ClosedReason
                 End If
                 If b.Downpayment > 0D Then
-                    _grid.Rows(i).Cells("dp").ToolTipText = $"Paid via {b.DownpaymentMethod}" & If(b.DownpaymentRef.Length > 0, $", ref {b.DownpaymentRef}", "")
+                    _grid.Rows(i).Cells("paidvia").ToolTipText = PaymentMethods.Describe(b.DownpaymentMethod, b.DownpaymentRef)
                 End If
-                If b.Notes.Length > 0 Then _grid.Rows(i).Cells("customer").ToolTipText = b.Notes
+                Dim tip = If(b.Source = BookingSources.WalkIn, "Walk-in", "")
+                If b.Notes.Length > 0 Then tip = If(tip.Length > 0, tip & " · ", "") & b.Notes
+                If tip.Length > 0 Then _grid.Rows(i).Cells("customer").ToolTipText = tip
             Next
             If keepId <> 0 Then _grid.SelectWhere(Function(t) DirectCast(t, Booking).Id = keepId)
             _grid.EmptyText = If(q.Length > 0, "No bookings match your search.",
-                                 If(_filter.SelectedIndex = 0, "No open bookings. Click New booking to schedule a shoot.", "No bookings to show."))
+                                 If(_filter.SelectedIndex = 0, "No open bookings. Approved bookings from the booking system appear here; walk-ins start in Billing.",
+                                    "No bookings to show."))
             UpdateButtons()
         End Sub
 
@@ -136,118 +150,66 @@ Namespace Modules.AddService
 
         Private Sub UpdateButtons()
             Dim b = Selected
-            Dim editable = b IsNot Nothing AndAlso b.IsEditable AndAlso Not _busy
-            _btnEdit.Enabled = editable
-            _btnCancel.Enabled = editable
-            _btnNext.Enabled = editable
-            _btnNext.Text = If(b IsNot Nothing AndAlso b.Status = BookingStatus.Unpaid, "Bill now", "Shoot done")
-            _btnNew.Enabled = Not _busy
+            _btnBill.Enabled = b IsNot Nothing AndAlso b.IsOpen AndAlso Not _busy
+            _btnDp.Enabled = b IsNot Nothing AndAlso b.CanTakeDownpayment AndAlso Not _busy
+            _btnHistory.Enabled = b IsNot Nothing AndAlso Not _busy
         End Sub
 
         Protected Overrides Sub LayoutContent(area As Rectangle)
-            Dim bottom = LayoutToolbar(area, {_search, _filter}, {_btnCancel, _btnNext, _btnEdit}, 150, 320)
+            Dim bottom = LayoutToolbar(area, {_search, _filter}, {_btnBill, _btnDp, _btnHistory}, 150, 320)
             Dim gridTop = bottom + Theme.Dpi(16)
             _grid.Bounds = New Rectangle(area.Left, gridTop, area.Width, Math.Max(0, area.Bottom - gridTop))
-            ' Closed lists trade the Downpayment and Package columns for the reason; narrow windows drop Package.
+            ' Closed lists trade the payment columns for the reason; narrow windows drop Package, then Paid via.
             Dim reasons = ShowsReasons
             _grid.Columns("reason").Visible = reasons
             _grid.Columns("dp").Visible = Not reasons
-            _grid.Columns("package").Visible = Not reasons AndAlso area.Width >= Theme.Dpi(820)
+            _grid.Columns("paidvia").Visible = Not reasons AndAlso area.Width >= Theme.Dpi(900)
+            _grid.Columns("package").Visible = area.Width >= Theme.Dpi(If(reasons, 820, 1060))
         End Sub
 
         ' ---------------------------------------------------------------- actions
-        Private Async Function LoadPackagesAsync() As Task(Of List(Of PriceItem))
-            Dim packages = Await RunAsync(Function() BookingAdmin.ActivePackages(), "Loading packages")
-            If packages IsNot Nothing AndAlso packages.Count = 0 Then
-                LsDialog.Warning("There are no active packages yet. Ask the Admin to add one in Settings > Packages.", "No packages")
-                Return Nothing
-            End If
-            Return packages
-        End Function
-
-        Private Async Sub CreateBooking()
-            If _busy Then Return
-            Dim packages = Await LoadPackagesAsync()
-            If packages Is Nothing Then Return
-            Dim savedId As Integer
-            Dim done As Boolean
-            Using dlg As New BookingDialog(packages)
-                If dlg.ShowCard() <> DialogResult.OK Then Return
-                savedId = dlg.SavedId
-                done = dlg.MarkedDone
-            End Using
-            AppEvents.RaiseSalesChanged()
-            _filter.SelectedIndex = 0
-            Await ReloadAsync()
-            Fill(savedId)
+        ''' <summary>Enter / double-click: bill an open booking, otherwise show its history.</summary>
+        Private Sub DefaultAction()
             Dim b = Selected
-            Toast.Show(If(b Is Nothing, "Booking saved.", $"{b.BookingNo} saved for {b.CustomerName}."), ToastKind.Success)
-            If done Then Await BillAsync(savedId)
+            If b Is Nothing Then Return
+            If b.IsOpen Then BillSelected() Else ShowHistory()
         End Sub
 
-        Private Async Sub EditSelected()
+        Private Async Sub BillSelected()
             Dim b = Selected
-            If b Is Nothing OrElse Not b.IsEditable OrElse _busy Then Return
-            Dim packages = Await LoadPackagesAsync()
-            If packages Is Nothing Then Return
-            Dim done As Boolean
-            Using dlg As New BookingDialog(packages, b)
-                If dlg.ShowCard() <> DialogResult.OK Then Return
-                done = dlg.MarkedDone
-            End Using
-            AppEvents.RaiseSalesChanged()
-            Await ReloadAsync()
-            Fill(b.Id)
-            Toast.Show($"{b.BookingNo} saved.", ToastKind.Success)
-            If done Then Await BillAsync(b.Id)
-        End Sub
-
-        Private Async Sub NextStep()
-            Dim b = Selected
-            If b Is Nothing OrElse _busy Then Return
-            If b.Status = BookingStatus.Unpaid Then
-                Await BillAsync(b.Id)
-                Return
-            End If
-            If b.Status <> BookingStatus.Pending Then Return
-            If b.ScheduleAt.Date > Date.Today AndAlso Not LsDialog.ConfirmDiscard(
-                $"{b.BookingNo} is scheduled for {Display.Schedule(b.ScheduleAt)}. Mark the shoot as done now?",
-                "Shoot not due yet", "Keep pending", "Mark as done") Then Return
-            Dim id = b.Id
-            Dim result = Await RunAsync(Function() BookingAdmin.MarkDone(id), "Marking shoot done")
-            If result Is Nothing OrElse FormErrors.Show(result, Nothing) Then Return
-            AppEvents.RaiseSalesChanged()
-            Await ReloadAsync()
-            Fill(id)
-            Toast.Show($"{b.BookingNo} is ready for billing.", ToastKind.Success)
-        End Sub
-
-        Private Async Function BillAsync(bookingId As Integer) As Task
+            If b Is Nothing OrElse Not b.IsOpen OrElse _busy Then Return
             _busy = True
             UpdateButtons()
             Try
-                Await BillingFlow.RunAsync(Me, bookingId)
+                Await BillingFlow.RunAsync(Me, b.Id)
             Finally
                 _busy = False
             End Try
             Await ReloadAsync()
-            Fill(bookingId)
-        End Function
+            Fill(b.Id)
+        End Sub
 
-        Private Async Sub CancelSelected()
+        Private Async Sub RecordDownpayment()
             Dim b = Selected
-            If b Is Nothing OrElse Not b.IsEditable OrElse _busy Then Return
-            Dim id = b.Id
-            Dim dpNote = If(b.Downpayment > 0D, $" The {Money.Format(b.Downpayment)} downpayment stays on record; refund it according to studio policy.", "")
-            Using dlg As New ReasonDialog("Cancel booking", $"Cancel {b.BookingNo}?",
-                                          $"{b.CustomerName}'s booking will be closed and can't be billed. A reason is required.{dpNote}",
-                                          "Cancel booking", "e.g. Customer rescheduled to next month",
-                                          Function(reason) BookingAdmin.Cancel(id, reason))
+            If b Is Nothing OrElse Not b.CanTakeDownpayment OrElse _busy Then Return
+            Using dlg As New DownpaymentDialog(b)
                 If dlg.ShowCard() <> DialogResult.OK Then Return
             End Using
             AppEvents.RaiseSalesChanged()
             Await ReloadAsync()
-            Toast.Show($"{b.BookingNo} was cancelled. See the reason under Cancelled.", ToastKind.Success)
+            Fill(b.Id)
+            Toast.Show($"Downpayment recorded for {b.BookingNo}.", ToastKind.Success)
+        End Sub
+
+        Private Async Sub ShowHistory()
+            Dim b = Selected
+            If b Is Nothing OrElse _busy Then Return
+            Dim id = b.Id
+            Dim steps = Await RunAsync(Function() BookingAdmin.History(id), "Loading history")
+            If steps Is Nothing Then Return
+            Using dlg As New BookingHistoryDialog(b, steps)
+                dlg.ShowCard()
+            End Using
         End Sub
 
     End Class

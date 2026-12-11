@@ -60,34 +60,47 @@ INSERT INTO addons (id, name, price) VALUES
     (8, 'Additional backdrop',         150.00);
 
 -- -----------------------------------------------------------------------------------------------------
--- Sample bookings (dates relative to now so the demo always has upcoming and unpaid jobs)
+-- Sample bookings (dates relative to now). LENSYNC is billing-only: the booking system approves bookings and
+-- LENSYNC bills them. Approved = ready to bill (some downpaid, some not); Pending rows belong to the booking
+-- system and never show in LENSYNC; one walk-in; one old cancellation.
 -- -----------------------------------------------------------------------------------------------------
 SET @y := YEAR(NOW());
 
 INSERT INTO bookings (booking_no, customer_name, contact_no, customer_email, package_id, schedule_at,
-                      downpayment, downpayment_method, downpayment_ref, status, notes, created_by) VALUES
+                      downpayment, downpayment_method, downpayment_ref, downpayment_at, status, source, notes, created_by) VALUES
     (CONCAT('BK-', @y, '-0001'), 'Maria Santos',      '09171234567', 'maria.santos@example.com', 2,
-        DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 2 DAY), '%Y-%m-%d 09:00:00'),  500.00, 'Cash',  NULL,            'Unpaid',    'Family of 6, white backdrop', 1),
+        DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 2 DAY), '%Y-%m-%d 09:00:00'),  500.00, 'Cash',  NULL,
+        DATE_SUB(NOW(), INTERVAL 9 DAY),  'Approved', 'Booking system', 'Family of 6, white backdrop', 1),
     (CONCAT('BK-', @y, '-0002'), 'Juan Dela Cruz',    '09281234567', NULL,                        3,
-        DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 1 DAY), '%Y-%m-%d 13:30:00'),  300.00, 'GCash', '1029384756123', 'Unpaid',    'CSU Aparri graduate', 1),
+        DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 1 DAY), '%Y-%m-%d 13:30:00'),  300.00, 'GCash', '1029384756123',
+        DATE_SUB(NOW(), INTERVAL 5 DAY),  'Approved', 'Booking system', 'CSU Aparri graduate', 1),
     (CONCAT('BK-', @y, '-0003'), 'Angela Reyes',      '09391234567', 'angela.reyes@example.com', 1,
-        DATE_FORMAT(NOW(), '%Y-%m-%d 10:00:00'),                               0.00, NULL,    NULL,            'Unpaid',    NULL, 1),
+        DATE_FORMAT(NOW(), '%Y-%m-%d 10:00:00'),                               0.00, NULL,    NULL,
+        NULL,                             'Approved', 'Booking system', NULL, 1),
     (CONCAT('BK-', @y, '-0004'), 'Ramon Bautista',    '09451234567', NULL,                        4,
-        DATE_FORMAT(DATE_ADD(NOW(), INTERVAL 3 DAY), '%Y-%m-%d 15:00:00'), 2000.00, 'Maya',  'MY8765432109',  'Pending',   'Kids party, 7th birthday', 1),
+        DATE_FORMAT(DATE_ADD(NOW(), INTERVAL 3 DAY), '%Y-%m-%d 15:00:00'), 2000.00, 'Maya',  'MY8765432109',
+        DATE_SUB(NOW(), INTERVAL 2 DAY),  'Approved', 'Booking system', 'Kids party, 7th birthday', 1),
     (CONCAT('BK-', @y, '-0005'), 'Liza and Mark Cruz','09561234567', 'lizamark@example.com',      5,
-        DATE_FORMAT(DATE_ADD(NOW(), INTERVAL 10 DAY), '%Y-%m-%d 06:00:00'), 5000.00, 'GCash', '5647382910456', 'Pending',  'Sunrise shoot at the Aparri beach', 1),
+        DATE_FORMAT(DATE_ADD(NOW(), INTERVAL 10 DAY), '%Y-%m-%d 06:00:00'),   0.00, NULL,    NULL,
+        NULL,                             'Approved', 'Booking system', 'Sunrise shoot at the Aparri beach', 1),
     (CONCAT('BK-', @y, '-0006'), 'Carlo Mendoza',     '09671234567', NULL,                        3,
-        DATE_FORMAT(DATE_ADD(NOW(), INTERVAL 1 DAY), '%Y-%m-%d 11:00:00'),    0.00, NULL,    NULL,            'Pending',   NULL, 1),
+        DATE_FORMAT(DATE_ADD(NOW(), INTERVAL 1 DAY), '%Y-%m-%d 11:00:00'),    0.00, NULL,    NULL,
+        NULL,                             'Pending',  'Booking system', 'Waiting for approval in the booking system', 1),
     (CONCAT('BK-', @y, '-0007'), 'Grace Villanueva',  '09781234567', 'grace.v@example.com',       6,
-        DATE_FORMAT(DATE_ADD(NOW(), INTERVAL 30 DAY), '%Y-%m-%d 08:00:00'), 10000.00, 'Cash', NULL,            'Pending',   'Church: St. Peter and Paul Parish', 1),
+        DATE_FORMAT(DATE_ADD(NOW(), INTERVAL 30 DAY), '%Y-%m-%d 08:00:00'),   0.00, NULL,    NULL,
+        NULL,                             'Pending',  'Booking system', 'Church: St. Peter and Paul Parish', 1),
     (CONCAT('BK-', @y, '-0008'), 'Paolo Aquino',      '09891234567', NULL,                        1,
-        DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 5 DAY), '%Y-%m-%d 14:00:00'),    0.00, NULL,    NULL,            'Cancelled', NULL, 1);
+        DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 5 DAY), '%Y-%m-%d 14:00:00'),    0.00, NULL,    NULL,
+        NULL,                             'Cancelled','Booking system', NULL, 1),
+    (CONCAT('BK-', @y, '-0009'), 'Teresa Ramos',      '09991234567', NULL,                        1,
+        DATE_FORMAT(NOW(), '%Y-%m-%d 08:30:00'),                               0.00, NULL,    NULL,
+        NULL,                             'Approved', 'Walk-in',        NULL, 1);
 -- The one sample cancellation (matched by status: comparing booking_no with CONCAT(@y...) mixes collations).
 UPDATE bookings SET closed_reason = 'Customer rescheduled to next month', closed_by = 1, closed_at = DATE_SUB(NOW(), INTERVAL 6 DAY)
     WHERE status = 'Cancelled';
 
 -- Continue numbering after the sample bookings.
-INSERT INTO doc_sequences (doc_type, seq_year, last_no) VALUES ('BK', @y, 8);
+INSERT INTO doc_sequences (doc_type, seq_year, last_no) VALUES ('BK', @y, 9);
 
 -- -----------------------------------------------------------------------------------------------------
 -- Studio settings (edit in Settings > Business info). report_secret is generated by the app on first run.

@@ -37,9 +37,9 @@ Namespace Data
             Return days
         End Function
 
-        ''' <summary>Finished shoots waiting for payment (bookings still Unpaid).</summary>
+        ''' <summary>Approved bookings waiting for payment.</summary>
         Public Shared Function CountAwaitingPayment() As Integer
-            Return Db.Scalar(Of Integer)("SELECT COUNT(*) FROM bookings WHERE is_active = 1 AND status = 'Unpaid'")
+            Return Db.Scalar(Of Integer)("SELECT COUNT(*) FROM bookings WHERE is_active = 1 AND status = 'Approved'")
         End Function
 
     End Class

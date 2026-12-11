@@ -21,7 +21,8 @@ ALTER TABLE bookings
     ADD COLUMN IF NOT EXISTS closed_at     DATETIME     NULL AFTER closed_by;
 
 ALTER TABLE bookings DROP CONSTRAINT IF EXISTS ck_bookings_status;
-ALTER TABLE bookings ADD CONSTRAINT ck_bookings_status CHECK (status IN ('Pending', 'Unpaid', 'Paid', 'Cancelled', 'Voided'));
+-- 'Approved' is accepted too so this file can run again after 2026-12-11_billing-only.sql (which tightens the check).
+ALTER TABLE bookings ADD CONSTRAINT ck_bookings_status CHECK (status IN ('Pending', 'Unpaid', 'Approved', 'Paid', 'Cancelled', 'Voided'));
 ALTER TABLE bookings DROP FOREIGN KEY IF EXISTS fk_bookings_closer;
 ALTER TABLE bookings ADD CONSTRAINT fk_bookings_closer FOREIGN KEY (closed_by) REFERENCES users (id);
 

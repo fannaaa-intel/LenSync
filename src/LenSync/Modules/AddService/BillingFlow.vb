@@ -11,7 +11,7 @@ Namespace Modules.AddService
 
     ''' <summary>
     ''' Bill one booking: open the bill, and after the payment is saved show the receipt to print.
-    ''' Shared by the Bookings ("Bill now") and Billing tabs.
+    ''' Shared by the Bookings ("Bill now") and Billing ("Bill this booking", "Walk-in bill") tabs.
     ''' </summary>
     Friend NotInheritable Class BillingFlow
 
@@ -36,8 +36,8 @@ Namespace Modules.AddService
                 LsDialog.Warning("This booking no longer exists. The list will refresh.", "Can't bill")
                 Return False
             End If
-            If booking.Status <> BookingStatus.Unpaid Then
-                LsDialog.Warning($"{booking.BookingNo} is {booking.Status.ToLowerInvariant()}. Only shoots marked as done can be billed.", "Can't bill")
+            If booking.Status <> BookingStatus.Approved Then
+                LsDialog.Warning($"{booking.BookingNo} is {booking.DisplayStatus.ToLowerInvariant()}. Only approved bookings that aren't fully paid can be billed.", "Can't bill")
                 Return False
             End If
 

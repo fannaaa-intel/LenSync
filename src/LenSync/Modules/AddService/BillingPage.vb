@@ -12,23 +12,25 @@ Imports LenSync.UI.Dialogs
 Namespace Modules.AddService
 
     ''' <summary>
-    ''' Add Service > Billing: shoots that are done and waiting for payment. Select one and bill it, or void the
-    ''' unpaid bill (VOID_SALE only, reason required) before any payment is recorded.
+    ''' Add Service > Billing: approved bookings waiting for payment. Bill one, start a walk-in bill, or void an unpaid
+    ''' bill (VOID_SALE only, reason required) before the final payment.
     ''' </summary>
     Public Class BillingPage
         Inherits ModulePage
 
         Private ReadOnly _search As New LsTextBox()
         Private ReadOnly _grid As New LsGrid()
+        Private ReadOnly _btnWalkIn As New LsButton("Walk-in bill", ButtonVariant.Secondary)
         Private ReadOnly _btnBill As New LsButton("Bill this booking", ButtonVariant.Primary)
         Private ReadOnly _btnVoid As New LsButton("Void bill", ButtonVariant.Secondary)
         Private _bookings As New List(Of Booking)
         Private _busy As Boolean
 
         Public Sub New()
-            MyBase.New("Billing", "Finished shoots waiting for payment. Add extras and discounts, take the payment, then print the receipt.")
+            MyBase.New("Billing", "Approved bookings waiting for payment. Add extras and discounts, take the payment, then print the receipt.")
+            AddAction(_btnWalkIn)
             _search.Placeholder = "Search name or booking no."
-            _search.FieldName = "Search unpaid bookings"
+            _search.FieldName = "Search bookings to bill"
             _search.Icon = LineIcon.Search
             ' Weights keep "BK-2026-0001" and "₱35,000.00" whole in a small window (Package drops out first).
             _grid.AddTextColumn("no", "Booking no.", 16)
@@ -49,6 +51,7 @@ Namespace Modules.AddService
                                               BillSelected()
                                           End If
                                       End Sub
+            AddHandler _btnWalkIn.Click, Sub() WalkIn()
             AddHandler _btnBill.Click, Sub() BillSelected()
             AddHandler _btnVoid.Click, Sub() VoidSelected()
             UpdateButtons()
@@ -61,7 +64,7 @@ Namespace Modules.AddService
         End Property
 
         Public Overrides Async Function ReloadAsync() As Task
-            Dim data = Await RunAsync(Function() Billing.ListUnpaid(), "Loading unpaid bookings")
+            Dim data = Await RunAsync(Function() Billing.ListApproved(), "Loading bookings to bill")
             If data Is Nothing Then Return
             _bookings = data
             Fill()
@@ -76,16 +79,18 @@ Namespace Modules.AddService
                 Dim i = _grid.Rows.Add(b.BookingNo, b.CustomerName, If(b.PackageName.Length > 0, b.PackageName, "—"), Display.Schedule(b.ScheduleAt),
                                        Money.Format(b.PackagePrice), If(b.Downpayment > 0D, Money.Format(b.Downpayment), "—"))
                 _grid.Rows(i).Tag = b
+                If b.Source = BookingSources.WalkIn Then _grid.Rows(i).Cells("customer").ToolTipText = "Walk-in"
             Next
             If keepId <> 0 Then _grid.SelectWhere(Function(t) DirectCast(t, Booking).Id = keepId)
-            _grid.EmptyText = If(q.Length > 0, "No unpaid bookings match your search.",
-                                 "Nothing to bill. When a shoot is finished, click Shoot done on the Bookings tab.")
+            _grid.EmptyText = If(q.Length > 0, "No bookings to bill match your search.",
+                                 "Nothing to bill. Approved bookings appear here; click Walk-in bill for a customer without a booking.")
             UpdateButtons()
         End Sub
 
         Private Sub UpdateButtons()
             _btnBill.Enabled = Not _busy AndAlso TypeOf _grid.SelectedItem Is Booking
             _btnVoid.Enabled = _btnBill.Enabled
+            _btnWalkIn.Enabled = Not _busy
         End Sub
 
         Protected Overrides Sub LayoutContent(area As Rectangle)
@@ -95,17 +100,39 @@ Namespace Modules.AddService
             _grid.Columns("package").Visible = area.Width >= Theme.Dpi(820)
         End Sub
 
-        Private Async Sub BillSelected()
-            Dim b = TryCast(_grid.SelectedItem, Booking)
-            If b Is Nothing OrElse _busy Then Return
+        Private Async Function BillAsync(bookingId As Integer) As Task
             _busy = True
             UpdateButtons()
             Try
-                Await BillingFlow.RunAsync(Me, b.Id)
+                Await BillingFlow.RunAsync(Me, bookingId)
             Finally
                 _busy = False
             End Try
             Await ReloadAsync()
+        End Function
+
+        Private Async Sub BillSelected()
+            Dim b = TryCast(_grid.SelectedItem, Booking)
+            If b Is Nothing OrElse _busy Then Return
+            Await BillAsync(b.Id)
+        End Sub
+
+        Private Async Sub WalkIn()
+            If _busy Then Return
+            Dim packages = Await RunAsync(Function() BookingAdmin.ActivePackages(), "Loading packages")
+            If packages Is Nothing Then Return
+            If packages.Count = 0 Then
+                LsDialog.Warning("There are no active packages yet. Ask the Admin to add one in Settings > Packages.", "No packages")
+                Return
+            End If
+            Dim id As Integer
+            Using dlg As New WalkInDialog(packages)
+                If dlg.ShowCard() <> DialogResult.OK Then Return
+                id = dlg.SavedId
+            End Using
+            AppEvents.RaiseSalesChanged()
+            ' If the bill is closed without paying, the walk-in stays in this list to bill later.
+            Await BillAsync(id)
         End Sub
 
         Private Async Sub VoidSelected()

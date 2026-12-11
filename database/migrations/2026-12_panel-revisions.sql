@@ -8,7 +8,7 @@
 --
 -- Item 10 (Terms of payment): bookings.downpayment_at = when the downpayment was recorded. Existing
 -- downpayments were taken when the booking was saved, so they get the booking's created_at.
--- Later Phase 8 steps add their changes to this file.
+-- Billing-only bookings (items 1-4, 6-8) are in 2026-12-11_billing-only.sql: run it after this file.
 -- =====================================================================================================
 
 USE lensync_db;

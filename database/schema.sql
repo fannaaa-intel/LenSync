@@ -115,9 +115,10 @@ CREATE TABLE addons (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------------------------------
--- Bookings (kept generic so an external booking system could write here later)
--- Status flow: Pending -> Unpaid (shoot done, awaiting billing) -> Paid
---              Pending/Unpaid -> Cancelled (booking called off); Unpaid -> Voided (bill voided before payment)
+-- Bookings (kept generic: the separate booking system writes here; LENSYNC is billing-only since 2026-12)
+-- Status flow: Pending (booking system, never shown in LENSYNC) -> Approved (ready to bill) -> Paid
+--              Approved -> Voided (bill voided before payment); Cancelled is kept readable for old rows.
+-- source: 'Booking system' (approved bookings coming in) or 'Walk-in' (created by Billing > Walk-in bill).
 -- closed_reason/by/at: who closed a Cancelled or Voided booking, when and why (the reason is required).
 -- -----------------------------------------------------------------------------------------------------
 CREATE TABLE bookings (
@@ -132,7 +133,8 @@ CREATE TABLE bookings (
     downpayment_method  VARCHAR(10)   NULL,          -- Cash / GCash / Maya
     downpayment_ref     VARCHAR(50)   NULL,          -- required for e-wallets
     downpayment_at      DATETIME      NULL,          -- when the downpayment was recorded (Terms of payment)
-    status              VARCHAR(10)   NOT NULL DEFAULT 'Pending',
+    status              VARCHAR(10)   NOT NULL DEFAULT 'Approved',
+    source              VARCHAR(20)   NOT NULL DEFAULT 'Booking system',
     notes               TEXT          NULL,
     closed_reason       VARCHAR(255)  NULL,
     closed_by           INT           NULL,
@@ -148,7 +150,8 @@ CREATE TABLE bookings (
     CONSTRAINT fk_bookings_package FOREIGN KEY (package_id) REFERENCES packages (id),
     CONSTRAINT fk_bookings_user    FOREIGN KEY (created_by) REFERENCES users (id),
     CONSTRAINT fk_bookings_closer  FOREIGN KEY (closed_by)  REFERENCES users (id),
-    CONSTRAINT ck_bookings_status  CHECK (status IN ('Pending', 'Unpaid', 'Paid', 'Cancelled', 'Voided')),
+    CONSTRAINT ck_bookings_status  CHECK (status IN ('Pending', 'Approved', 'Paid', 'Cancelled', 'Voided')),
+    CONSTRAINT ck_bookings_source  CHECK (source IN ('Booking system', 'Walk-in')),
     CONSTRAINT ck_bookings_dp      CHECK (downpayment >= 0),
     CONSTRAINT ck_bookings_dp_m    CHECK (downpayment_method IS NULL OR downpayment_method IN ('Cash', 'GCash', 'Maya'))
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

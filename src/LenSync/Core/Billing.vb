@@ -140,12 +140,13 @@ Namespace Core
         End Function
 
         ' ================================================================ queries
-        Public Shared Function ListUnpaid() As List(Of Booking)
+        ''' <summary>Approved bookings (needs downpayment or downpaid), ready to bill.</summary>
+        Public Shared Function ListApproved() As List(Of Booking)
             Session.Demand(Permissions.AddService)
-            Return BookingRepository.ListUnpaid()
+            Return BookingRepository.ListApproved()
         End Function
 
-        ''' <summary>The booking to bill (must still be Unpaid), the extras billed before (Other item suggestions) and the tax rate.</summary>
+        ''' <summary>The booking to bill (must still be Approved), the extras billed before (Other item suggestions) and the tax rate.</summary>
         Public Shared Function StartBill(bookingId As Integer) As BillStart
             Session.Demand(Permissions.AddService)
             Return New BillStart With {
@@ -193,8 +194,8 @@ Namespace Core
             If req Is Nothing OrElse req.Lines Is Nothing Then Return AdminResult.Fail("lines", "Add at least one item.")
             Dim booking = BookingRepository.GetById(req.BookingId)
             If booking Is Nothing Then Return AdminResult.Fail("", "This booking no longer exists.")
-            If booking.Status <> BookingStatus.Unpaid Then
-                Return AdminResult.Fail("", $"This booking is {booking.Status.ToLowerInvariant()}, so it can't be billed. Refresh the list.")
+            If booking.Status <> BookingStatus.Approved Then
+                Return AdminResult.Fail("", $"This booking is {booking.DisplayStatus.ToLowerInvariant()}, so it can't be billed. Refresh the list.")
             End If
 
             ' Package lines are re-priced from the database: a bill can never change a package price. Extras are Other
@@ -245,7 +246,7 @@ Namespace Core
             Return Db.InTransaction(Of AdminResult)(
                 Function(conn, tx)
                     Dim current = BookingRepository.GetForUpdate(conn, tx, booking.Id)
-                    If current Is Nothing OrElse current.Status <> BookingStatus.Unpaid OrElse current.Downpayment <> booking.Downpayment Then
+                    If current Is Nothing OrElse current.Status <> BookingStatus.Approved OrElse current.Downpayment <> booking.Downpayment Then
                         Return AdminResult.Fail("", "Someone else just billed or changed this booking. Refresh the list and check it.")
                     End If
                     Dim receiptNo = Db.NextDocumentNo(conn, tx, "AR", 6)
@@ -275,7 +276,7 @@ Namespace Core
 
         ' ================================================================ void / print
         ''' <summary>
-        ''' Voids an UNPAID bill (VOID_SALE only), before any payment is recorded: the booking becomes Voided with the
+        ''' Voids an unpaid bill (VOID_SALE only), before the final payment: the Approved booking becomes Voided with the
         ''' reason, no receipt is issued, and it leaves Billing. Paid receipts can't be voided.
         ''' </summary>
         Public Shared Function VoidBill(bookingId As Integer, reason As String) As AdminResult
@@ -287,8 +288,8 @@ Namespace Core
                 Function(conn, tx)
                     Dim b = BookingRepository.GetForUpdate(conn, tx, bookingId)
                     If b Is Nothing Then Return AdminResult.Fail("", "This booking no longer exists.")
-                    If b.Status <> BookingStatus.Unpaid Then
-                        Return AdminResult.Fail("", $"This booking is {b.Status.ToLowerInvariant()}. Only unpaid bills can be voided.")
+                    If b.Status <> BookingStatus.Approved Then
+                        Return AdminResult.Fail("", $"This booking is {b.DisplayStatus.ToLowerInvariant()}. Only unpaid bills can be voided.")
                     End If
                     BookingRepository.Close(conn, tx, b.Id, BookingStatus.Voided, reason, Session.CurrentUserId)
                     AuditLog.Write(conn, tx, AuditActions.VoidSale, "bookings", b.Id,

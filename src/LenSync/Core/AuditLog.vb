@@ -37,10 +37,12 @@ Namespace Core
         Public Const StudioUpdate As String = "STUDIO_UPDATE"
         Public Const EmailSettingsUpdate As String = "EMAIL_SETTINGS_UPDATE"
         Public Const EmailTest As String = "EMAIL_TEST"
-        Public Const BookingCreate As String = "BOOKING_CREATE"
-        Public Const BookingUpdate As String = "BOOKING_UPDATE"
-        Public Const BookingDone As String = "BOOKING_DONE"
-        Public Const BookingCancel As String = "BOOKING_CANCEL"
+        ' BOOKING_CREATE / BOOKING_UPDATE / BOOKING_DONE / BOOKING_CANCEL appear in old audit rows: bookings are owned
+        ' by the booking system since Dec 2026, so nothing writes them any more.
+        ''' <summary>A walk-in booking created in Billing (status Approved, source Walk-in).</summary>
+        Public Const WalkInCreate As String = "WALKIN_CREATE"
+        ''' <summary>A downpayment recorded on an Approved booking.</summary>
+        Public Const Downpayment As String = "DOWNPAYMENT"
         Public Const SaleComplete As String = "SALE_COMPLETE"
         Public Const Discount As String = "DISCOUNT"
         ''' <summary>An unpaid bill voided in Billing (before 2026-11-24 also used for voided receipts).</summary>

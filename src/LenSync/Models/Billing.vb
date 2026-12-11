@@ -5,17 +5,31 @@ Option Infer On
 Namespace Models
 
     ''' <summary>
-    ''' bookings.status values. Flow: Pending -> Unpaid (shoot done) -> Paid; Pending/Unpaid -> Cancelled (booking called
-    ''' off); Unpaid -> Voided (the bill was voided in Billing before payment). Cancelled and Voided need a reason.
+    ''' bookings.status values. LENSYNC is billing-only: the booking system owns Pending (never shown here) and approves
+    ''' bookings; Approved (ready to bill) -> Paid, or Approved -> Voided (bill voided in Billing, reason required).
+    ''' Cancelled is kept readable for bookings cancelled before Dec 2026.
     ''' </summary>
     Public NotInheritable Class BookingStatus
         Private Sub New()
         End Sub
         Public Const Pending As String = "Pending"
-        Public Const Unpaid As String = "Unpaid"
+        Public Const Approved As String = "Approved"
         Public Const Paid As String = "Paid"
         Public Const Cancelled As String = "Cancelled"
         Public Const Voided As String = "Voided"
+
+        ' Display words (derived from status + downpayment; never stored).
+        Public Const NeedsDownpayment As String = "Needs downpayment"
+        Public Const Downpaid As String = "Downpaid"
+        Public Const FullyPaid As String = "Fully paid"
+    End Class
+
+    ''' <summary>bookings.source values.</summary>
+    Public NotInheritable Class BookingSources
+        Private Sub New()
+        End Sub
+        Public Const BookingSystem As String = "Booking system"
+        Public Const WalkIn As String = "Walk-in"
     End Class
 
     ''' <summary>
@@ -71,11 +85,13 @@ Namespace Models
     End Class
 
     Public Enum BookingFilter
-        ''' <summary>Pending and Unpaid (still to shoot or to bill).</summary>
+        ''' <summary>Approved: needs downpayment or downpaid (still to bill).</summary>
         Open
+        ''' <summary>Fully paid.</summary>
         Paid
-        Cancelled
         Voided
+        Cancelled
+        ''' <summary>Everything LENSYNC shows (Pending bookings belong to the booking system and are never listed).</summary>
         All
     End Enum
 
@@ -95,17 +111,56 @@ Namespace Models
         Public Property DownpaymentRef As String = ""
         ''' <summary>When the downpayment was recorded (Nothing when there is none).</summary>
         Public Property DownpaymentAt As DateTime?
-        Public Property Status As String = BookingStatus.Pending
+        Public Property Status As String = BookingStatus.Approved
+        ''' <summary>Booking system or Walk-in.</summary>
+        Public Property Source As String = BookingSources.BookingSystem
         Public Property Notes As String = ""
         ''' <summary>Why a Cancelled/Voided booking was closed ("" otherwise).</summary>
         Public Property ClosedReason As String = ""
         Public Property ClosedAt As DateTime?
+        ''' <summary>When the booking reached LENSYNC (created_at).</summary>
+        Public Property CreatedAt As DateTime
 
-        Public ReadOnly Property IsEditable As Boolean
+        ''' <summary>Approved = can be billed (and take a downpayment if it has none).</summary>
+        Public ReadOnly Property IsOpen As Boolean
             Get
-                Return Status = BookingStatus.Pending OrElse Status = BookingStatus.Unpaid
+                Return Status = BookingStatus.Approved
             End Get
         End Property
+
+        Public ReadOnly Property CanTakeDownpayment As Boolean
+            Get
+                Return IsOpen AndAlso Downpayment = 0D
+            End Get
+        End Property
+
+        ''' <summary>Payment-based status for the screen: Needs downpayment / Downpaid / Fully paid / Voided / Cancelled.</summary>
+        Public ReadOnly Property DisplayStatus As String
+            Get
+                Select Case Status
+                    Case BookingStatus.Approved : Return If(Downpayment > 0D, BookingStatus.Downpaid, BookingStatus.NeedsDownpayment)
+                    Case BookingStatus.Paid : Return BookingStatus.FullyPaid
+                    Case Else : Return Status
+                End Select
+            End Get
+        End Property
+    End Class
+
+    ''' <summary>One step of a booking's status history (read-only timeline).</summary>
+    Public Class HistoryStep
+        Public Property At As DateTime?
+        Public Property Title As String = ""
+        Public Property Detail As String = ""
+        ''' <summary>Staff name ("" when unknown).</summary>
+        Public Property By As String = ""
+    End Class
+
+    ''' <summary>What Record downpayment submits.</summary>
+    Public Class DownpaymentRequest
+        Public Property BookingId As Integer
+        Public Property Amount As Decimal
+        Public Property Method As String = ""
+        Public Property ReferenceNo As String = ""
     End Class
 
     ''' <summary>One line on a bill (and on transaction_items once saved).</summary>
@@ -168,7 +223,7 @@ Namespace Models
         Public Property ChangeAmount As Decimal
     End Class
 
-    ''' <summary>What the bill opens with: the booking (still Unpaid), the extras billed before and the tax rate.</summary>
+    ''' <summary>What the bill opens with: the booking (still Approved), the extras billed before and the tax rate.</summary>
     Public Class BillStart
         Public Property Booking As Booking
         ''' <summary>Other item suggestions: past extras (Name = description, Price = last price), newest first.</summary>

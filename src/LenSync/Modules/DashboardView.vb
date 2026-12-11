@@ -71,7 +71,7 @@ Namespace Modules
             _schedule.ColumnHeadersVisible = False
             _schedule.RowTemplate.Height = Theme.Dpi(38)
             _schedule.SolidStatuses.Clear()
-            _schedule.SolidStatuses.Add(BookingStatus.Unpaid)
+            _schedule.SolidStatuses.Add(BookingStatus.NeedsDownpayment)
             ' Time and the status pill need little room; give the customer's name the rest.
             _schedule.AddTextColumn("time", "Time", 26)
             _schedule.AddTextColumn("customer", "Customer", 48)
@@ -160,9 +160,9 @@ Namespace Modules
             _tileSales.Note = "Yesterday " & Money.Format(snap.Yesterday.Total)
             _tileShoots.SetValue(snap.Schedule.Count)
             _tileShoots.Note = If(snap.Schedule.Count = 0, "Nothing scheduled",
-                                  If(snap.ShootsPending > 0, $"{snap.ShootsPending} still to shoot", "All shoots done"))
+                                  If(snap.ShootsToBill > 0, $"{snap.ShootsToBill} still to bill", "All paid"))
             _tileAwaiting.SetValue(snap.AwaitingPayment)
-            _tileAwaiting.Note = If(snap.AwaitingPayment = 0, "Every finished shoot is paid", "Finished shoots not yet paid")
+            _tileAwaiting.Note = If(snap.AwaitingPayment = 0, "Every approved booking is paid", "Approved bookings not yet paid")
 
             _chart.SetBuckets(snap.Buckets, snap.Period, snap.LoadedAt.Date)
 
@@ -181,7 +181,7 @@ Namespace Modules
 
             _schedule.Rows.Clear()
             For Each b In snap.Schedule
-                Dim i = _schedule.Rows.Add(b.ScheduleAt.ToString("h:mm tt", PH), b.CustomerName, b.Status)
+                Dim i = _schedule.Rows.Add(b.ScheduleAt.ToString("h:mm tt", PH), b.CustomerName, b.DisplayStatus)
                 _schedule.Rows(i).Tag = b
                 _schedule.Rows(i).Cells("customer").ToolTipText = $"{b.BookingNo} · {b.PackageName}"
             Next

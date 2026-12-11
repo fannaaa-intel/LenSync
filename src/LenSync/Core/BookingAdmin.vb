@@ -2,6 +2,7 @@
 Option Explicit On
 Option Infer On
 
+Imports System.Data
 Imports System.Globalization
 Imports System.Text.RegularExpressions
 Imports LenSync.Data
@@ -10,15 +11,15 @@ Imports LenSync.Models
 Namespace Core
 
     ''' <summary>
-    ''' Add Service > Bookings: create/edit bookings with their downpayment, mark a shoot done (Pending -> Unpaid) and
-    ''' cancel. Every action re-checks ADD_SERVICE and writes the audit entry in the same DB transaction.
+    ''' Add Service > Bookings in the billing-only system: list approved bookings, record a downpayment, create a walk-in
+    ''' bill and show a booking's status history. Creating, scheduling and cancelling bookings belongs to the separate
+    ''' booking system. Every action re-checks ADD_SERVICE and writes its audit entry in the same DB transaction.
     ''' </summary>
     Public NotInheritable Class BookingAdmin
 
         Private Sub New()
         End Sub
 
-        Public Const MaxNotes As Integer = 1000
         Private Shared ReadOnly ContactPattern As New Regex("^[0-9+()\- ]{7,20}$")
         Private Shared ReadOnly ReferencePattern As New Regex("^[A-Z0-9-]{6,30}$")
         Private Shared ReadOnly PH As CultureInfo = CultureInfo.GetCultureInfo("en-PH")
@@ -52,9 +53,17 @@ Namespace Core
             Return Nothing
         End Function
 
-        Public Shared Function ScheduleProblem(scheduleAt As DateTime) As String
-            If scheduleAt.Date < DateTime.Today Then Return "Choose today or a later date."
-            If scheduleAt.Date > DateTime.Today.AddYears(2) Then Return "Choose a date within the next two years."
+        Public Shared Function ReasonProblem(reason As String) As String
+            reason = If(reason, "").Trim()
+            If reason.Length < 3 Then Return "Enter a short reason."
+            If reason.Length > 255 Then Return "Use at most 255 characters."
+            Return Nothing
+        End Function
+
+        ''' <summary>A downpayment: more than zero and not more than the package price.</summary>
+        Public Shared Function DownpaymentProblem(amount As Decimal, packagePrice As Decimal) As String
+            If amount <= 0D OrElse amount > Money.MaxAmount Then Return "Enter the amount received."
+            If amount > packagePrice Then Return $"Can't exceed the package price ({Money.Format(packagePrice)})."
             Return Nothing
         End Function
 
@@ -64,174 +73,137 @@ Namespace Core
             Return BookingRepository.List(filter)
         End Function
 
-        ''' <summary>Packages that can be booked (active ones).</summary>
+        ''' <summary>Packages a walk-in can be billed for (active ones).</summary>
         Public Shared Function ActivePackages() As List(Of PriceItem)
             Session.Demand(Permissions.AddService)
             Return PriceItemRepository.List().Where(Function(p) p.IsActive).ToList()
         End Function
 
-        ' ================================================================ save
+        ' ================================================================ walk-in
         ''' <summary>
-        ''' Creates (Id = 0) or updates a booking. <paramref name="markDone"/>: the shoot already happened (walk-in), so the
-        ''' booking goes straight to Unpaid for billing. Value = the booking id.
+        ''' Billing > Walk-in bill: creates an Approved booking (source Walk-in, scheduled now, no downpayment) so it can be
+        ''' billed right away. Value = the new booking id.
         ''' </summary>
-        Public Shared Function Save(b As Booking, markDone As Boolean) As AdminResult
+        Public Shared Function CreateWalkIn(customerName As String, contactNo As String, packageId As Integer?) As AdminResult
             Session.Demand(Permissions.AddService)
-            Normalize(b)
-            Dim isNew = b.Id = 0
-            Dim existing As Booking = Nothing
-            If Not isNew Then
-                existing = BookingRepository.GetById(b.Id)
-                If existing Is Nothing Then Return AdminResult.Fail("", "This booking no longer exists.")
-            End If
-
+            customerName = If(customerName, "").Trim()
+            contactNo = If(contactNo, "").Trim()
             Dim result As New AdminResult()
-            Dim p = CustomerNameProblem(b.CustomerName) : If p IsNot Nothing Then result.AddError("name", p)
-            p = ContactProblem(b.ContactNo) : If p IsNot Nothing Then result.AddError("contact", p)
-            p = UserAdmin.EmailProblem(b.CustomerEmail) : If p IsNot Nothing Then result.AddError("email", p)
-
+            Dim p = CustomerNameProblem(customerName) : If p IsNot Nothing Then result.AddError("name", p)
+            p = ContactProblem(contactNo) : If p IsNot Nothing Then result.AddError("contact", p)
             Dim package As PriceItem = Nothing
-            If Not b.PackageId.HasValue Then
+            If Not packageId.HasValue Then
                 result.AddError("package", "Choose a package.")
             Else
-                package = PriceItemRepository.GetById(b.PackageId.Value)
-                Dim keptOld = existing IsNot Nothing AndAlso Nullable.Equals(existing.PackageId, b.PackageId)
-                If package Is Nothing Then
-                    result.AddError("package", "That package no longer exists. Choose another.")
-                ElseIf Not package.IsActive AndAlso Not keptOld Then
-                    result.AddError("package", "That package is no longer offered. Choose another.")
-                End If
+                package = PriceItemRepository.GetById(packageId.Value)
+                If package Is Nothing OrElse Not package.IsActive Then result.AddError("package", "That package is no longer offered. Choose another.")
             End If
-
-            ' A booking keeps its date when edited later, even if that day has passed.
-            If isNew OrElse existing.ScheduleAt <> b.ScheduleAt Then
-                p = ScheduleProblem(b.ScheduleAt) : If p IsNot Nothing Then result.AddError("date", p)
-            End If
-
-            If b.Downpayment < 0D OrElse b.Downpayment > Money.MaxAmount Then
-                result.AddError("downpayment", "Enter a valid amount.")
-            ElseIf package IsNot Nothing AndAlso b.Downpayment > package.Price Then
-                result.AddError("downpayment", $"Can't exceed the package price ({Money.Format(package.Price)}).")
-            End If
-            If b.Downpayment > 0D Then
-                If Not PaymentMethods.All.Contains(b.DownpaymentMethod) Then
-                    result.AddError("dpMethod", "Choose how the downpayment was paid.")
-                ElseIf PaymentMethods.IsEWallet(b.DownpaymentMethod) Then
-                    p = ReferenceProblem(b.DownpaymentRef) : If p IsNot Nothing Then result.AddError("dpRef", p)
-                End If
-            End If
-            If b.Notes.Length > MaxNotes Then result.AddError("notes", $"Use at most {MaxNotes} characters.")
             If Not result.Ok Then Return result
 
-            If isNew Then
-                Dim newId = Db.InTransaction(Of Integer)(
-                    Function(conn, tx)
-                        Dim no = Db.NextDocumentNo(conn, tx, "BK", 4)
-                        Dim id = BookingRepository.Insert(conn, tx, b, no, If(markDone, BookingStatus.Unpaid, BookingStatus.Pending), Session.CurrentUserId)
-                        AuditLog.Write(conn, tx, AuditActions.BookingCreate, "bookings", id,
-                                       $"{no} for {b.CustomerName}: {package.Name} on {FormatWhen(b.ScheduleAt)}" & DownpaymentText(b) &
-                                       If(markDone, "; shoot done (walk-in)", ""))
-                        Return id
-                    End Function)
-                Return AdminResult.Success(newId)
-            End If
-
-            Dim outcome = Db.InTransaction(Of AdminResult)(
+            Dim newId = Db.InTransaction(Of Integer)(
                 Function(conn, tx)
-                    Dim current = BookingRepository.GetForUpdate(conn, tx, b.Id)
-                    If current Is Nothing Then Return AdminResult.Fail("", "This booking no longer exists.")
-                    If Not current.IsEditable Then Return AdminResult.Fail("", $"This booking is already {current.Status.ToLowerInvariant()} and can't be edited.")
-                    Dim changes = Describe(current, b, package)
-                    If changes.Count = 0 AndAlso Not (markDone AndAlso current.Status = BookingStatus.Pending) Then Return AdminResult.Success(b.Id)
-                    BookingRepository.Update(conn, tx, b)
-                    If markDone AndAlso current.Status = BookingStatus.Pending Then
-                        BookingRepository.SetStatus(conn, tx, b.Id, BookingStatus.Unpaid)
-                        changes.Add("shoot marked done")
-                    End If
-                    AuditLog.Write(conn, tx, AuditActions.BookingUpdate, "bookings", b.Id, $"Updated {current.BookingNo}: " & String.Join("; ", changes))
-                    Return AdminResult.Success(b.Id)
+                    Dim no = Db.NextDocumentNo(conn, tx, "BK", 4)
+                    Dim id = BookingRepository.InsertWalkIn(conn, tx, no, customerName, contactNo, package.Id, Session.CurrentUserId)
+                    AuditLog.Write(conn, tx, AuditActions.WalkInCreate, "bookings", id,
+                                   $"{no} walk-in for {customerName}: {package.Name} ({Money.Format(package.Price)})")
+                    Return id
                 End Function)
-            Return outcome
+            Return AdminResult.Success(newId)
         End Function
 
-        Private Shared Sub Normalize(b As Booking)
-            b.CustomerName = If(b.CustomerName, "").Trim()
-            b.ContactNo = If(b.ContactNo, "").Trim()
-            b.CustomerEmail = If(b.CustomerEmail, "").Trim()
-            b.Notes = If(b.Notes, "").Trim()
-            b.ScheduleAt = New DateTime(b.ScheduleAt.Year, b.ScheduleAt.Month, b.ScheduleAt.Day, b.ScheduleAt.Hour, b.ScheduleAt.Minute, 0)
-            If b.Downpayment <= 0D Then
-                b.Downpayment = 0D
-                b.DownpaymentMethod = ""
-            End If
-            b.DownpaymentMethod = If(b.DownpaymentMethod, "")
-            b.DownpaymentRef = If(PaymentMethods.IsEWallet(b.DownpaymentMethod), NormalizeReference(b.DownpaymentRef), "")
-        End Sub
+        ' ================================================================ downpayment
+        ''' <summary>
+        ''' Records the downpayment on an Approved booking that has none yet: amount (up to the package price), method and,
+        ''' for e-payments, the reference no. One DB transaction with the audit entry.
+        ''' </summary>
+        Public Shared Function RecordDownpayment(req As DownpaymentRequest) As AdminResult
+            Session.Demand(Permissions.AddService)
+            If req Is Nothing Then Return AdminResult.Fail("", "Nothing to save.")
+            Dim method = If(req.Method, "")
+            Dim reference = If(PaymentMethods.IsEWallet(method), NormalizeReference(req.ReferenceNo), "")
+            Dim booking = BookingRepository.GetById(req.BookingId)
+            If booking Is Nothing Then Return AdminResult.Fail("", "This booking no longer exists.")
 
-        Private Shared Function Describe(before As Booking, after As Booking, package As PriceItem) As List(Of String)
-            Dim changes As New List(Of String)
-            If before.CustomerName <> after.CustomerName Then changes.Add($"customer '{before.CustomerName}' -> '{after.CustomerName}'")
-            If before.ContactNo <> after.ContactNo Then changes.Add("contact changed")
-            If before.CustomerEmail <> after.CustomerEmail Then changes.Add("email changed")
-            If Not Nullable.Equals(before.PackageId, after.PackageId) Then changes.Add($"package '{before.PackageName}' -> '{package.Name}'")
-            If before.ScheduleAt <> after.ScheduleAt Then changes.Add($"schedule {FormatWhen(before.ScheduleAt)} -> {FormatWhen(after.ScheduleAt)}")
-            If before.Downpayment <> after.Downpayment OrElse before.DownpaymentMethod <> after.DownpaymentMethod OrElse
-               before.DownpaymentRef <> after.DownpaymentRef Then
-                changes.Add($"downpayment {Money.Format(before.Downpayment)} {before.DownpaymentMethod} -> {Money.Format(after.Downpayment)} {after.DownpaymentMethod}".TrimEnd() &
-                            If(after.DownpaymentRef.Length > 0, $" (ref {after.DownpaymentRef})", ""))
+            Dim result As New AdminResult()
+            Dim p = DownpaymentProblem(req.Amount, booking.PackagePrice) : If p IsNot Nothing Then result.AddError("amount", p)
+            If Not PaymentMethods.All.Contains(method) Then
+                result.AddError("method", "Choose how the downpayment was paid.")
+            ElseIf PaymentMethods.IsEWallet(method) Then
+                p = ReferenceProblem(reference) : If p IsNot Nothing Then result.AddError("reference", p)
             End If
-            If before.Notes <> after.Notes Then changes.Add("notes changed")
-            Return changes
+            If Not result.Ok Then Return result
+
+            Return Db.InTransaction(Of AdminResult)(
+                Function(conn, tx)
+                    Dim current = BookingRepository.GetForUpdate(conn, tx, req.BookingId)
+                    If current Is Nothing Then Return AdminResult.Fail("", "This booking no longer exists.")
+                    If Not current.IsOpen Then Return AdminResult.Fail("", $"This booking is {current.DisplayStatus.ToLowerInvariant()}, so it can't take a downpayment.")
+                    If current.Downpayment > 0D Then Return AdminResult.Fail("", "A downpayment was already recorded on this booking. Refresh the list.")
+                    ' The package price is re-checked under the lock (it may have changed since the dialog opened).
+                    If req.Amount > current.PackagePrice Then Return AdminResult.Fail("amount", $"Can't exceed the package price ({Money.Format(current.PackagePrice)}).")
+                    If Not BookingRepository.RecordDownpayment(conn, tx, current.Id, req.Amount, method, reference) Then
+                        Return AdminResult.Fail("", "Someone else just changed this booking. Refresh the list and check it.")
+                    End If
+                    AuditLog.Write(conn, tx, AuditActions.Downpayment, "bookings", current.Id,
+                                   $"{current.BookingNo} ({current.CustomerName}): downpayment {Money.Format(req.Amount)} via {method}" &
+                                   If(reference.Length > 0, $" (ref {reference})", "") & $" of {Money.Format(current.PackagePrice)}")
+                    Return AdminResult.Success(current.Id)
+                End Function)
         End Function
 
-        Private Shared Function DownpaymentText(b As Booking) As String
-            If b.Downpayment <= 0D Then Return "; no downpayment"
-            Return $"; downpayment {Money.Format(b.Downpayment)} via {b.DownpaymentMethod}" & If(b.DownpaymentRef.Length > 0, $" (ref {b.DownpaymentRef})", "")
+        ' ================================================================ status history
+        ''' <summary>
+        ''' The booking's timeline, oldest first, built from bookings, transactions and audit_logs: received (approved or
+        ''' walk-in) -> downpayment -> final payment, or voided/cancelled with the reason. Nothing if it doesn't exist.
+        ''' </summary>
+        Public Shared Function History(bookingId As Integer) As List(Of HistoryStep)
+            Session.Demand(Permissions.AddService)
+            Dim b = BookingRepository.GetById(bookingId)
+            Dim people = BookingRepository.HistoryPeople(bookingId)
+            If b Is Nothing OrElse people Is Nothing Then Return Nothing
+            Dim steps As New List(Of HistoryStep)
+
+            Dim walkIn = b.Source = BookingSources.WalkIn
+            steps.Add(New HistoryStep With {
+                .At = b.CreatedAt,
+                .Title = If(walkIn, "Walk-in created", "Approved booking received"),
+                .Detail = $"{If(b.PackageName.Length > 0, b.PackageName, "No package")} · {Money.Format(b.PackagePrice)}" &
+                          If(walkIn, "", $" · shoot {FormatWhen(b.ScheduleAt)}"),
+                .By = If(walkIn, Db.Str(people, "created_by_name"), "Booking system")})
+
+            If b.Downpayment > 0D Then
+                steps.Add(New HistoryStep With {
+                    .At = b.DownpaymentAt, .Title = "Downpayment",
+                    .Detail = $"{Money.Format(b.Downpayment)} · {PaymentMethods.Describe(b.DownpaymentMethod, b.DownpaymentRef)}",
+                    .By = Db.Str(people, "downpayment_by_name")})
+            End If
+
+            For Each r In BookingRepository.HistoryReceipts(bookingId).Rows.Cast(Of DataRow)()
+                Dim receiptNo = Db.Str(r, "receipt_no")
+                steps.Add(New HistoryStep With {
+                    .At = Convert.ToDateTime(r("created_at")), .Title = "Final payment",
+                    .Detail = $"{Money.Format(Convert.ToDecimal(r("balance_due")))} · " &
+                              $"{PaymentMethods.Describe(Db.Str(r, "payment_method"), Db.Str(r, "reference_no"))} · Receipt {receiptNo} " &
+                              $"(total {Money.Format(Convert.ToDecimal(r("total")))})",
+                    .By = Db.Str(r, "cashier")})
+                If Db.Str(r, "status") = "Voided" Then
+                    steps.Add(New HistoryStep With {
+                        .At = Db.NullableDate(r, "voided_at"), .Title = "Receipt voided",
+                        .Detail = $"{receiptNo}. Reason: {Db.Str(r, "void_reason")}", .By = Db.Str(r, "voided_by_name")})
+                End If
+            Next
+
+            If b.Status = BookingStatus.Voided OrElse b.Status = BookingStatus.Cancelled Then
+                steps.Add(New HistoryStep With {
+                    .At = b.ClosedAt, .Title = If(b.Status = BookingStatus.Voided, "Bill voided", "Booking cancelled"),
+                    .Detail = If(b.ClosedReason.Length > 0, "Reason: " & b.ClosedReason, "No reason on record"),
+                    .By = Db.Str(people, "closed_by_name")})
+            End If
+            Return steps
         End Function
 
         Friend Shared Function FormatWhen(d As DateTime) As String
             Return d.ToString("MMM d, yyyy h:mm tt", PH)
-        End Function
-
-        ' ================================================================ status changes
-        ''' <summary>Pending -> Unpaid: the shoot is done and the booking can be billed.</summary>
-        Public Shared Function MarkDone(id As Integer) As AdminResult
-            Session.Demand(Permissions.AddService)
-            Return Db.InTransaction(Of AdminResult)(
-                Function(conn, tx)
-                    Dim b = BookingRepository.GetForUpdate(conn, tx, id)
-                    If b Is Nothing Then Return AdminResult.Fail("", "This booking no longer exists.")
-                    If b.Status <> BookingStatus.Pending Then Return AdminResult.Fail("", $"This booking is already {b.Status.ToLowerInvariant()}.")
-                    BookingRepository.SetStatus(conn, tx, id, BookingStatus.Unpaid)
-                    AuditLog.Write(conn, tx, AuditActions.BookingDone, "bookings", id, $"{b.BookingNo} ({b.CustomerName}): shoot done, ready for billing")
-                    Return AdminResult.Success(id)
-                End Function)
-        End Function
-
-        Public Shared Function ReasonProblem(reason As String) As String
-            reason = If(reason, "").Trim()
-            If reason.Length < 3 Then Return "Enter a short reason."
-            If reason.Length > 255 Then Return "Use at most 255 characters."
-            Return Nothing
-        End Function
-
-        ''' <summary>Pending/Unpaid -> Cancelled. The reason (required) is kept on the booking (closed_reason) and in the audit log.</summary>
-        Public Shared Function Cancel(id As Integer, reason As String) As AdminResult
-            Session.Demand(Permissions.AddService)
-            reason = If(reason, "").Trim()
-            Dim p = ReasonProblem(reason)
-            If p IsNot Nothing Then Return AdminResult.Fail("reason", p)
-            Return Db.InTransaction(Of AdminResult)(
-                Function(conn, tx)
-                    Dim b = BookingRepository.GetForUpdate(conn, tx, id)
-                    If b Is Nothing Then Return AdminResult.Fail("", "This booking no longer exists.")
-                    If Not b.IsEditable Then Return AdminResult.Fail("", $"This booking is already {b.Status.ToLowerInvariant()}.")
-                    BookingRepository.Close(conn, tx, id, BookingStatus.Cancelled, reason, Session.CurrentUserId)
-                    AuditLog.Write(conn, tx, AuditActions.BookingCancel, "bookings", id,
-                                   $"{b.BookingNo} ({b.CustomerName}) cancelled. Reason: {reason}" &
-                                   If(b.Downpayment > 0D, $"; downpayment on record {Money.Format(b.Downpayment)}", ""))
-                    Return AdminResult.Success(id)
-                End Function)
         End Function
 
     End Class

@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using LenSync;
 using LenSync.Core;
+using LenSync.Data;
 using LenSync.Models;
 using LenSync.Modules;
 using LenSync.Modules.AddService;
@@ -233,6 +234,68 @@ static class Program
         var sign = Auth.SignIn("admin", "Admin@123");
         if (!H.Check("L00", "SEC", "admin signs in on lensync_test", sign.Status == SignInStatus.Success, sign.Status.ToString())) return;
         adminId = Session.CurrentUserId;
+
+        // ---- #17 admin approval: a new Admin needs the emailed code (or, when no email can be sent, the Admin's password)
+        var adminRole = UserAdmin.ListRoles().First(r => r.IsAdmin);
+        H.Try("L90", "SEC", "creating an Admin without approval is refused (only the approval error, nothing saved)", () =>
+        {
+            var r = UserAdmin.CreateUser("Second Admin", "admin.two", "", adminRole.Id);
+            var rows = H.Dec("SELECT COUNT(*) FROM users WHERE username='admin.two'");
+            return !r.Ok && r.Errors.All(e => e.Key == UserAdmin.ApprovalField) && rows == 0m ? r.Errors[0].Value : "FAIL " + string.Join("; ", r.Errors.Select(e => e.Key + ":" + e.Value));
+        });
+        H.Try("L91", "SEC", "a password is refused until the code email has failed", () =>
+        {
+            var r = UserAdmin.CreateUser("Second Admin", "admin.two", "", adminRole.Id, new AdminApproval { Password = "Admin@123" });
+            return !r.Ok ? r.Errors[0].Value : "FAIL created with a password while email was never tried";
+        });
+        H.Try("L92", "SEC", "no SMTP on lensync_test: RequestAdminCode falls back to the password", () =>
+        {
+            var q = UserAdmin.RequestAdminCode();
+            return q.Status == AdminCodeStatus.Unavailable ? q.Message : "FAIL " + q.Status;
+        });
+        H.Try("L93", "SEC", "wrong password: refused, tries left shown, audited", () =>
+        {
+            var r = UserAdmin.CreateUser("Second Admin", "admin.two", "", adminRole.Id, new AdminApproval { Password = "wrong-pass" });
+            var audits = H.Dec("SELECT COUNT(*) FROM audit_logs WHERE action='ADMIN_APPROVAL_FAILED'");
+            return !r.Ok && r.Errors[0].Value.Contains("tries left") && audits >= 1m ? r.Errors[0].Value : "FAIL " + (r.Ok ? "created" : r.Errors[0].Value);
+        });
+        H.Try("L94", "SEC", "right password: Admin created, ADMIN_APPROVED in the audit log", () =>
+        {
+            var r = UserAdmin.CreateUser("Second Admin", "admin.two", "", adminRole.Id, new AdminApproval { Password = "Admin@123" });
+            var audits = H.Dec("SELECT COUNT(*) FROM audit_logs WHERE action='ADMIN_APPROVED' AND details LIKE '%admin.two%'");
+            return r.Ok && audits == 1m ? "created" : "FAIL " + (r.Ok ? "no audit" : r.Errors[0].Value);
+        });
+        H.Try("L95", "SEC", "promote to Admin with an emailed code: works once; the same code can't approve again", () =>
+        {
+            var cashierRole = UserAdmin.ListRoles().First(r => r.Name == "Cashier");
+            var a = (string)UserAdmin.CreateUser("Promote Me", "promote.me", "", cashierRole.Id).Value;
+            var b = (string)UserAdmin.CreateUser("Promote Too", "promote.too", "", cashierRole.Id).Value;
+            var idA = (int)H.Dec("SELECT id FROM users WHERE username='promote.me'");
+            var idB = (int)H.Dec("SELECT id FROM users WHERE username='promote.too'");
+            // Stands in for the email: store a known code the way RequestAdminCode does.
+            PasswordResetRepository.Create(adminId, Passwords.HashResetCode("482913"), Passwords.ResetCodeMinutes, PasswordResetRepository.PurposeAdminGrant);
+            var wrong = UserAdmin.UpdateUser(idA, "Promote Me", "", adminRole.Id, new AdminApproval { Code = "000000" });
+            var ok = UserAdmin.UpdateUser(idA, "Promote Me", "", adminRole.Id, new AdminApproval { Code = "482913" });
+            var again = UserAdmin.UpdateUser(idB, "Promote Too", "", adminRole.Id, new AdminApproval { Code = "482913" });
+            var roleA = H.Dec("SELECT role_id FROM users WHERE id=@id", "@id", idA);
+            var roleB = H.Dec("SELECT role_id FROM users WHERE id=@id", "@id", idB);
+            UserAdmin.SetActive(idA, false); UserAdmin.SetActive(idB, false);
+            return !wrong.Ok && ok.Ok && !again.Ok && roleA == adminRole.Id && roleB == cashierRole.Id
+                ? "wrong: " + wrong.Errors[0].Value + " | reuse: " + again.Errors[0].Value
+                : $"FAIL wrong {wrong.Ok} ok {ok.Ok} again {again.Ok} roles {roleA}/{roleB}";
+        });
+        H.Try("L96", "SEC", "a forgot-password code can't approve an Admin (separate purpose)", () =>
+        {
+            var cashierRole = UserAdmin.ListRoles().First(r => r.Name == "Cashier");
+            UserAdmin.CreateUser("Promote Three", "promote.three", "", cashierRole.Id);
+            var id = (int)H.Dec("SELECT id FROM users WHERE username='promote.three'");
+            PasswordResetRepository.Create(adminId, Passwords.HashResetCode("551177"), Passwords.ResetCodeMinutes);
+            var r = UserAdmin.UpdateUser(id, "Promote Three", "", adminRole.Id, new AdminApproval { Code = "551177" });
+            UserAdmin.SetActive(id, false);
+            return !r.Ok ? r.Errors[0].Value : "FAIL a reset code approved an Admin";
+        });
+        // Leave the second Admin inactive so later checks see the seed's single active Admin.
+        UserAdmin.SetActive((int)H.Dec("SELECT id FROM users WHERE username='admin.two'"), false);
 
         // ---- #2 tax
         H.Try("L01", "FS", "tax: 500,000 at 6% = 30,000; total 530,000", () =>
@@ -926,6 +989,52 @@ static class Program
         await WaitFor(() => bot.Pending == 0, 8000); await Wait(1200);
         H.Check("U21", "FS", "answering Yes deactivates it", H.Dec("SELECT is_active FROM users WHERE id=@id", "@id", cashierId) == 0m);
         UserAdmin.SetActive(cashierId, true);
+
+        // ---- #17 in the UI: New user with the Admin role -> approval card (password mode: no SMTP here) -> created
+        bot.Expect("new admin: user dialog", f =>
+        {
+            if (f.GetType().Name != "UserDialog") return false;
+            H.Field<Control>(f, "_txtName").Text = "Third Admin";
+            H.Field<Control>(f, "_txtUser").Text = "admin.three";
+            var roles = H.Field<List<Role>>(f, "_roles");
+            H.Field<LsChoice>(f, "_role").SelectedIndex = roles.FindIndex(r => r.IsAdmin);
+            H.Snap(f, "ui-user-dialog-admin");
+            H.Check("U22", "USA", "choosing the Admin role shows the emailed-code hint", H.Field<Control>(f, "_adminHint").Visible);
+            H.ClickLater(H.Field<Control>(f, "PrimaryButton"));
+            return true;
+        });
+        bot.Expect("new admin: approval card", f =>
+        {
+            if (f.GetType().Name != "AdminCodeDialog") return false;
+            // The code request runs when the card is shown: wait for it to switch to the password field.
+            var poll = new System.Windows.Forms.Timer { Interval = 100 };
+            int ticks = 0;
+            poll.Tick += (s2, e2) =>
+            {
+                var pwd = H.Field<Control>(f, "_txtPassword");
+                if (!pwd.Visible && ++ticks < 80) return;
+                poll.Stop(); poll.Dispose();
+                pwd.Text = "Admin@123";
+                H.Snap(f, "ui-admin-code-dialog");
+                H.Check("U23", "SEC", "no email possible: the approval card asks for the Admin's password", pwd.Visible,
+                        H.Field<Control>(f, "_lblInfo").Text);
+                H.ClickLater(H.Field<Control>(f, "PrimaryButton"));
+            };
+            poll.Start();
+            return true;
+        });
+        bot.Expect("new admin: temporary password", f =>
+        {
+            if (f.GetType().Name != "TempPasswordDialog") return false;
+            H.ClickLater(H.Field<Control>(f, "PrimaryButton"));
+            return true;
+        });
+        H.ClickLater(H.Field<LsButton>(users, "_btnNew"));
+        await WaitFor(() => bot.Pending == 0, 20000); await Wait(1500);
+        bot.Clear();
+        H.Check("U24", "FS", "the new Admin is saved after the password approval",
+                H.Dec("SELECT COUNT(*) FROM users u JOIN roles r ON r.id = u.role_id WHERE u.username='admin.three' AND r.name='Admin'") == 1m);
+        UserAdmin.SetActive((int)H.Dec("SELECT id FROM users WHERE username='admin.three'"), false);
 
         // ---- layout sweep: every page at the minimum window and at a common laptop size
         bot.Clear();

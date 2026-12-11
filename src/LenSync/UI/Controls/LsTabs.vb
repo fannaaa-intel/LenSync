@@ -71,7 +71,7 @@ Namespace UI.Controls
             Dim x = 0
             Dim gap = Theme.Dpi(30)
             For Each item In _items
-                Dim w = TextRenderer.MeasureText(item, Theme.BodyBold).Width
+                Dim w = TextRenderer.MeasureText(item, Theme.TabBold).Width
                 _bounds.Add(New Rectangle(x, 0, w, Height))
                 x += w + gap
             Next
@@ -147,7 +147,7 @@ Namespace UI.Controls
             For i = 0 To _items.Count - 1
                 Dim isSel = i = _selected
                 Dim fore = If(isSel, Theme.Ink, If(i = _hover, Theme.Charcoal, Theme.Slate))
-                TextRenderer.DrawText(g, _items(i), If(isSel, Theme.BodyBold, Theme.Body), _bounds(i), fore,
+                TextRenderer.DrawText(g, _items(i), If(isSel, Theme.TabBold, Theme.Tab), _bounds(i), fore,
                                       TextFormatFlags.VerticalCenter Or TextFormatFlags.HorizontalCenter Or TextFormatFlags.NoPrefix Or TextFormatFlags.SingleLine)
             Next
             If _selected >= 0 Then

@@ -39,16 +39,24 @@ Namespace UI
         Public Const FontFamilyName As String = "Segoe UI"
         Public Const FontFamilySemibold As String = "Segoe UI Semibold"
 
-        Public Shared ReadOnly Body As New Font(FontFamilyName, 10.0F, FontStyle.Regular)
-        Public Shared ReadOnly BodyBold As New Font(FontFamilySemibold, 10.0F, FontStyle.Regular)
-        Public Shared ReadOnly Label As New Font(FontFamilyName, 9.0F, FontStyle.Regular)
-        Public Shared ReadOnly LabelBold As New Font(FontFamilySemibold, 9.0F, FontStyle.Regular)
-        Public Shared ReadOnly Caption As New Font(FontFamilySemibold, 8.0F, FontStyle.Regular)
-        Public Shared ReadOnly Hint As New Font(FontFamilyName, 8.5F, FontStyle.Regular)
-        Public Shared ReadOnly TitleSmall As New Font(FontFamilySemibold, 16.0F, FontStyle.Regular)
-        Public Shared ReadOnly Title As New Font(FontFamilySemibold, 18.0F, FontStyle.Regular)
-        Public Shared ReadOnly TitleLarge As New Font(FontFamilySemibold, 20.0F, FontStyle.Regular)
-        Public Shared ReadOnly Button As New Font(FontFamilySemibold, 9.75F, FontStyle.Regular)
+        ' Sizes raised in Dec 2026 (revision item 18): body and labels one step up, titles/tabs/sections clearly larger.
+        Public Shared ReadOnly Body As New Font(FontFamilyName, 11.0F, FontStyle.Regular)
+        Public Shared ReadOnly BodyBold As New Font(FontFamilySemibold, 11.0F, FontStyle.Regular)
+        Public Shared ReadOnly Label As New Font(FontFamilyName, 10.0F, FontStyle.Regular)
+        Public Shared ReadOnly LabelBold As New Font(FontFamilySemibold, 10.0F, FontStyle.Regular)
+        Public Shared ReadOnly Caption As New Font(FontFamilySemibold, 8.5F, FontStyle.Regular)
+        Public Shared ReadOnly Hint As New Font(FontFamilyName, 9.5F, FontStyle.Regular)
+        ''' <summary>Page titles (ModulePage header) and dialog headings.</summary>
+        Public Shared ReadOnly TitleSmall As New Font(FontFamilySemibold, 18.0F, FontStyle.Regular)
+        ''' <summary>Module title in the main window header.</summary>
+        Public Shared ReadOnly Title As New Font(FontFamilySemibold, 22.0F, FontStyle.Regular)
+        Public Shared ReadOnly TitleLarge As New Font(FontFamilySemibold, 24.0F, FontStyle.Regular)
+        ''' <summary>Tab labels (LsTabs); the selected tab uses TabBold.</summary>
+        Public Shared ReadOnly Tab As New Font(FontFamilyName, 12.0F, FontStyle.Regular)
+        Public Shared ReadOnly TabBold As New Font(FontFamilySemibold, 12.0F, FontStyle.Regular)
+        ''' <summary>Section headers inside a page (e.g. Dashboard card titles).</summary>
+        Public Shared ReadOnly Section As New Font(FontFamilySemibold, 13.0F, FontStyle.Regular)
+        Public Shared ReadOnly Button As New Font(FontFamilySemibold, 10.5F, FontStyle.Regular)
         ''' <summary>Sign-in screen headline only (the brand panel's hero text); screens and dialogs use the Title fonts.</summary>
         Public Shared ReadOnly Display As New Font(FontFamilySemibold, 26.0F, FontStyle.Regular)
         ''' <summary>

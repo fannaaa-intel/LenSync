@@ -55,6 +55,31 @@ Namespace Models
     ''' Outcome of an admin action. On failure, Errors maps a field key (e.g. "username") to a user-facing message
     ''' so the dialog can show each one inline; an empty key means a form-level message.
     ''' </summary>
+    ''' <summary>
+    ''' Proof from the logged-in Admin before another account gets the Admin role: the emailed 6-digit code, or (only
+    ''' when the code could not be sent) their own password.
+    ''' </summary>
+    Public Class AdminApproval
+        Public Property Code As String
+        Public Property Password As String
+    End Class
+
+    Public Enum AdminCodeStatus
+        ''' <summary>A new code is on its way.</summary>
+        Sent
+        ''' <summary>A code was sent less than a minute ago; it still works.</summary>
+        RecentlySent
+        ''' <summary>No email could be sent: approve with the Admin's password instead.</summary>
+        Unavailable
+    End Enum
+
+    Public Class AdminCodeRequest
+        Public Property Status As AdminCodeStatus
+        Public Property MaskedEmail As String
+        ''' <summary>For RecentlySent/Unavailable: what to tell the Admin.</summary>
+        Public Property Message As String
+    End Class
+
     Public Class AdminResult
         Public ReadOnly Property Errors As New List(Of KeyValuePair(Of String, String))
         Public Property Value As Object

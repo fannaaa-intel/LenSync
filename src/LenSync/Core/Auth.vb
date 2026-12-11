@@ -175,7 +175,8 @@ Namespace Core
             Dim code = Passwords.NewResetCode()
             Dim resetId = PasswordResetRepository.Create(user.Id, Passwords.HashResetCode(code), Passwords.ResetCodeMinutes)
             Try
-                SendResetEmail(user, code)
+                SendCodeEmail(user, code, "password reset",
+                              "If you did not ask to reset your password, ignore this email; your password stays the same.")
             Catch ex As Exception
                 PasswordResetRepository.Retire(resetId)
                 AppLog.Write(ex, "Sending password reset email")
@@ -189,30 +190,44 @@ Namespace Core
             Return New ResetRequestResult With {.Ok = False, .Message = message}
         End Function
 
-        Private Shared Sub SendResetEmail(user As User, code As String)
+        ''' <summary>
+        ''' Emails a 6-digit code (forgot password, admin approval). <paramref name="what"/> names the code in the subject
+        ''' ("password reset"); <paramref name="ignoreNote"/> says what to do if the user didn't ask for it. Throws on failure.
+        ''' </summary>
+        Friend Shared Sub SendCodeEmail(user As User, code As String, what As String, ignoreNote As String)
             Dim studio = AppSettings.GetValue(AppSettings.BusinessName, "LENSYNC")
-            Dim subject = $"{code} is your LENSYNC password reset code"
+            Dim subject = $"{code} is your LENSYNC {what} code"
             Dim text =
                 $"Hello {user.FullName}," & vbCrLf & vbCrLf &
-                $"Your LENSYNC password reset code is: {code}" & vbCrLf & vbCrLf &
+                $"Your LENSYNC {what} code is: {code}" & vbCrLf & vbCrLf &
                 $"It expires in {Passwords.ResetCodeMinutes} minutes and can be used once." & vbCrLf &
-                "If you did not ask to reset your password, ignore this email; your password stays the same." & vbCrLf & vbCrLf &
+                ignoreNote & vbCrLf & vbCrLf &
                 studio
             Dim html =
                 "<div style=""font-family:Segoe UI,Arial,sans-serif;color:#111111;max-width:480px"">" &
                 $"<p style=""letter-spacing:3px;font-size:11px;color:#6B6B6B"">{Net.WebUtility.HtmlEncode(studio.ToUpperInvariant())}</p>" &
                 $"<p>Hello {Net.WebUtility.HtmlEncode(user.FullName)},</p>" &
-                "<p>Your LENSYNC password reset code is:</p>" &
+                $"<p>Your LENSYNC {Net.WebUtility.HtmlEncode(what)} code is:</p>" &
                 $"<p style=""font-size:30px;font-weight:600;letter-spacing:10px;border:2px solid #111111;display:inline-block;padding:10px 18px"">{code}</p>" &
                 $"<p>It expires in {Passwords.ResetCodeMinutes} minutes and can be used once.</p>" &
-                "<p style=""color:#6B6B6B;font-size:12px"">If you did not ask to reset your password, ignore this email; your password stays the same.</p>" &
+                $"<p style=""color:#6B6B6B;font-size:12px"">{Net.WebUtility.HtmlEncode(ignoreNote)}</p>" &
                 "</div>"
             Mailer.Send(user.Email, subject, text, html)
         End Sub
 
         ''' <summary>Step 2: check the code (max 5 tries, 10-minute life).</summary>
         Public Shared Function VerifyResetCode(userId As Integer, code As String) As ResetVerifyResult
-            Dim reset = PasswordResetRepository.GetLatestUnused(userId)
+            Return CheckCode(userId, code, PasswordResetRepository.PurposePasswordReset, AuditActions.PasswordResetCodeFailed, "reset code")
+        End Function
+
+        ''' <summary>
+        ''' Checks an emailed code against the user's newest unused one of that purpose (10-minute life, 5 tries; a wrong
+        ''' try is counted and audited). On success the caller uses it up with PasswordResetRepository.MarkUsed in its own
+        ''' transaction, so a code works once.
+        ''' </summary>
+        Friend Shared Function CheckCode(userId As Integer, code As String, purpose As String,
+                                         failAction As String, codeName As String) As ResetVerifyResult
+            Dim reset = PasswordResetRepository.GetLatestUnused(userId, purpose)
             If reset Is Nothing OrElse reset.IsExpired Then
                 Return New ResetVerifyResult With {.Message = "This code has expired or was replaced. Please request a new code."}
             End If
@@ -221,7 +236,7 @@ Namespace Core
                 Return New ResetVerifyResult With {.Ok = True, .ResetId = reset.Id}
             End If
             Dim attempts = PasswordResetRepository.RegisterWrongCode(reset.Id)
-            AuditLog.Write(AuditActions.PasswordResetCodeFailed, "users", userId, $"Wrong reset code (attempt {attempts})", userId)
+            AuditLog.Write(failAction, "users", userId, $"Wrong {codeName} (attempt {attempts})", userId)
             Dim left = Passwords.ResetMaxAttempts - attempts
             If left <= 0 Then
                 Return New ResetVerifyResult With {.Message = "Too many wrong codes. This code no longer works; please request a new one."}
@@ -239,7 +254,7 @@ Namespace Core
             Dim newHash = Passwords.Hash(newPassword)
             Dim ok = Db.InTransaction(Of Boolean)(
                 Function(conn, tx)
-                    If Not PasswordResetRepository.MarkUsed(conn, tx, resetId) Then Return False
+                    If Not PasswordResetRepository.MarkUsed(conn, tx, resetId, userId) Then Return False
                     UserRepository.UpdatePassword(conn, tx, userId, newHash)
                     AuditLog.Write(conn, tx, AuditActions.PasswordReset, "users", userId, "Password reset with emailed code", userId)
                     Return True

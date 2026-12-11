@@ -314,7 +314,10 @@ Namespace Modules
             Dim headerRect As New Rectangle(r.X + pad, r.Y + Theme.Dpi(4), Math.Max(0, r.Width - pad * 2 - reserveRight), CardHeader - Theme.Dpi(8))
             Const flags As TextFormatFlags = TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix Or TextFormatFlags.SingleLine Or TextFormatFlags.EndEllipsis
             Dim hintW = If(hint.Length = 0, 0, TextRenderer.MeasureText(g, hint, Theme.Label).Width)
-            TextRenderer.DrawText(g, title, Theme.BodyBold, New Rectangle(headerRect.X, headerRect.Y, headerRect.Width - hintW - Theme.Dpi(8), headerRect.Height), Theme.Ink, flags)
+            ' Narrow card: the title wins, the hint (a nice-to-have) drops out instead of both being cut.
+            Dim titleW = TextRenderer.MeasureText(g, title, Theme.Section).Width
+            If hintW > 0 AndAlso titleW + Theme.Dpi(16) + hintW > headerRect.Width Then hintW = 0
+            TextRenderer.DrawText(g, title, Theme.Section, New Rectangle(headerRect.X, headerRect.Y, headerRect.Width - hintW - Theme.Dpi(8), headerRect.Height), Theme.Ink, flags)
             If hintW > 0 Then
                 TextRenderer.DrawText(g, hint, Theme.Label, headerRect, Theme.Slate, flags Or TextFormatFlags.Right)
             End If

@@ -48,7 +48,7 @@ Namespace Modules.AddService
             _grid.AddTextColumn("customer", "Customer", 20)
             _grid.AddTextColumn("package", "Package", 17)
             _grid.AddTextColumn("schedule", "Schedule", 20)
-            _grid.AddTextColumn("dp", "Downpaid", 14, alignRight:=True)
+            _grid.AddTextColumn("dp", "Downpaid", 14, alignRight:=True, fitContent:=True)
             _grid.AddTextColumn("paidvia", "Paid via", 22)
             ' Cancelled / voided lists show why (the reason is required when closing a booking).
             _grid.AddTextColumn("reason", "Reason", 24)

@@ -28,6 +28,12 @@ Namespace Core
         Public Const UserActivate As String = "USER_ACTIVATE"
         Public Const PasswordResetByAdmin As String = "PASSWORD_RESET_BY_ADMIN"
         Public Const RolePermissionsUpdate As String = "ROLE_PERMISSIONS_UPDATE"
+        ''' <summary>A 6-digit code emailed to the logged-in Admin before another account gets the Admin role.</summary>
+        Public Const AdminCodeSent As String = "ADMIN_CODE_SENT"
+        ''' <summary>A wrong admin code or (email unavailable) a wrong password while approving a new Admin.</summary>
+        Public Const AdminApprovalFailed As String = "ADMIN_APPROVAL_FAILED"
+        ''' <summary>Written with USER_CREATE/USER_UPDATE when an account gets the Admin role: says how it was approved.</summary>
+        Public Const AdminApproved As String = "ADMIN_APPROVED"
         Public Const PackageCreate As String = "PACKAGE_CREATE"
         Public Const PackageUpdate As String = "PACKAGE_UPDATE"
         Public Const PackageDeactivate As String = "PACKAGE_DEACTIVATE"

@@ -79,12 +79,14 @@ CREATE TABLE users (
 CREATE TABLE password_resets (
     id          INT AUTO_INCREMENT PRIMARY KEY,
     user_id     INT          NOT NULL,
+    purpose     VARCHAR(20)  NOT NULL DEFAULT 'PasswordReset', -- PasswordReset (forgot password) / AdminGrant (code to add an Admin)
     code_hash   VARCHAR(100) NOT NULL,               -- hashed 6-digit code
     expires_at  DATETIME     NOT NULL,               -- created_at + 10 minutes
     attempts    INT          NOT NULL DEFAULT 0,     -- max 5
     used_at     DATETIME     NULL,                   -- single use
     created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY ix_pr_user (user_id, created_at),
+    CONSTRAINT ck_pr_purpose CHECK (purpose IN ('PasswordReset', 'AdminGrant')),
     CONSTRAINT fk_pr_user FOREIGN KEY (user_id) REFERENCES users (id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 

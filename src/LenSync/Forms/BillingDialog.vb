@@ -89,17 +89,20 @@ Public Class BillingDialog
         ' Terms of payment: what was paid before (downpayment) and what is paid now (balance).
         Dim lblTerms = MakeLabel("Terms of payment", 0, 290, LeftW)
         _lblTermsDp.Top = lblTerms.Bottom + Theme.Dpi(2)
-        _lblTermsBal.Top = _lblTermsDp.Top + Theme.Dpi(22)
+        _lblTermsBal.Top = _lblTermsDp.Top + Math.Max(Theme.Dpi(22), Theme.Label.Height + Theme.Dpi(4))
+        ' Key column fits its longest word at any font size / DPI.
+        Dim keyW = TextRenderer.MeasureText("Downpayment", Theme.Label).Width + Theme.Dpi(10)
+        Dim rowH = Math.Max(Theme.Dpi(20), Theme.Label.Height + Theme.Dpi(2))
         For Each pair In {Tuple.Create("Downpayment", _lblTermsDp), Tuple.Create("Balance", _lblTermsBal)}
             Dim key As New Label() With {
                 .Text = pair.Item1, .Font = Theme.Label, .ForeColor = Theme.Slate, .TextAlign = ContentAlignment.MiddleLeft,
-                .Bounds = New Rectangle(0, pair.Item2.Top, Theme.Dpi(96), Theme.Dpi(20))}
+                .Bounds = New Rectangle(0, pair.Item2.Top, keyW, rowH)}
             pair.Item2.Font = Theme.Label
             pair.Item2.ForeColor = Theme.Ink
             pair.Item2.TextAlign = ContentAlignment.MiddleLeft
             pair.Item2.AutoEllipsis = True
             pair.Item2.UseMnemonic = False
-            pair.Item2.Bounds = New Rectangle(key.Right, pair.Item2.Top, Theme.Dpi(LeftW) - key.Right, Theme.Dpi(20))
+            pair.Item2.Bounds = New Rectangle(key.Right, pair.Item2.Top, Theme.Dpi(LeftW) - key.Right, rowH)
             Body.Controls.AddRange({key, pair.Item2})
         Next
         _lblTermsDp.Text = DownpaymentTerms(booking)
@@ -124,13 +127,15 @@ Public Class BillingDialog
 
         ' Cash | E-Payment; E-Payment shows the provider beside it (stored as GCash / Maya).
         Dim lblMethod = MakeLabel("Paid via", RightX, 274, RightW)
-        Dim halfW = (RightW - 8) \ 2
+        ' "E-Payment" is the longest segment label: the method toggle gets more room than GCash | Maya.
+        Const methodW As Integer = 190
+        Const providerW As Integer = RightW - 8 - methodW
         _method.SetItems(PaymentMethods.Choices)
         _method.AccessibleName = "Paid via"
-        _method.Bounds = New Rectangle(Theme.Dpi(RightX), lblMethod.Bottom + Theme.Dpi(4), Theme.Dpi(halfW), Theme.Dpi(40))
+        _method.Bounds = New Rectangle(Theme.Dpi(RightX), lblMethod.Bottom + Theme.Dpi(4), Theme.Dpi(methodW), Theme.Dpi(40))
         _provider.SetItems(PaymentMethods.Providers)
         _provider.AccessibleName = "E-Payment provider"
-        _provider.Bounds = New Rectangle(Theme.Dpi(RightX + RightW - halfW), _method.Top, Theme.Dpi(halfW), Theme.Dpi(40))
+        _provider.Bounds = New Rectangle(Theme.Dpi(RightX + RightW - providerW), _method.Top, Theme.Dpi(providerW), Theme.Dpi(40))
         _provider.Visible = False
         Body.Controls.AddRange({_method, _provider})
 

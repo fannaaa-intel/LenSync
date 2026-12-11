@@ -344,7 +344,16 @@ CHECK constraints on statuses/methods/amounts. Status/method columns are `VARCHA
     its Print runs `CreateReportPage.PrintFromPreviewAsync` (rebuild + hash compare -> printer -> Issue -> print) and
     calls `dlg.ShowPrinter` after every ShowData (the old ReportPrinter is disposed). Report signatures follow the
     last table (new page only if they don't fit); the owner's signature scales up/down into its box, aspect kept.
-  - [ ] Admin code and larger type
+  - [x] Admin code and larger type (items 17, 18; existing DBs: run `database/migrations/2026-12-11_admin-code.sql`).
+    `password_resets.purpose` = PasswordReset / AdminGrant (every repository query and `MarkUsed` filter by it and by
+    user). `UserAdmin.CreateUser/UpdateUser(..., approval)`: giving the Admin role needs `AdminApproval` (emailed code
+    via `UserAdmin.RequestAdminCode`, or the Admin's password only after the code could not be sent on this PC; 5 wrong
+    passwords = 5-minute lock); without it the only error is on `UserAdmin.ApprovalField`. The code is used up inside
+    the save transaction; audit ADMIN_CODE_SENT / ADMIN_APPROVAL_FAILED / ADMIN_APPROVED. `Auth.CheckCode` +
+    `Auth.SendCodeEmail` are shared with forgot password. UI: `Forms\AdminCodeDialog` (runs the save itself so a wrong
+    code stays on the card), hint under Role in UserDialog. Fonts: Body/Label 11/10 pt, page title 18, module title 22,
+    TitleLarge 24, new `Theme.Tab`/`TabBold` (12, LsTabs) and `Theme.Section` (13, Dashboard card titles).
+    Regression 91/91 incl. L90-L96, U22-U24.
   - [ ] Regression and docs
 
 ## Default seed login (development only)

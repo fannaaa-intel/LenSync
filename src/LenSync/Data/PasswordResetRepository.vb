@@ -8,33 +8,42 @@ Imports LenSync.Models
 
 Namespace Data
 
-    ''' <summary>SQL for password_resets (emailed 6-digit codes, stored hashed).</summary>
+    ''' <summary>
+    ''' SQL for password_resets (emailed 6-digit codes, stored hashed). <c>purpose</c> keeps the two kinds apart:
+    ''' a forgot-password code never approves an Admin, and asking for one never retires the other.
+    ''' </summary>
     Public NotInheritable Class PasswordResetRepository
+
+        Public Const PurposePasswordReset As String = "PasswordReset"
+        ''' <summary>Code emailed to the logged-in Admin before another account gets the Admin role.</summary>
+        Public Const PurposeAdminGrant As String = "AdminGrant"
 
         Private Sub New()
         End Sub
 
         ''' <summary>Seconds since this user's last code request, or Nothing if they never asked.</summary>
-        Public Shared Function SecondsSinceLastRequest(userId As Integer) As Integer?
-            Dim t = Db.Query("SELECT TIMESTAMPDIFF(SECOND, MAX(created_at), NOW()) AS secs FROM password_resets WHERE user_id = @u",
-                             Db.P("@u", userId))
+        Public Shared Function SecondsSinceLastRequest(userId As Integer, Optional purpose As String = PurposePasswordReset) As Integer?
+            Dim t = Db.Query("SELECT TIMESTAMPDIFF(SECOND, MAX(created_at), NOW()) AS secs FROM password_resets " &
+                             "WHERE user_id = @u AND purpose = @p", Db.P("@u", userId), Db.P("@p", purpose))
             Dim v = t.Rows(0)("secs")
             If TypeOf v Is DBNull Then Return Nothing
             Return Convert.ToInt32(v)
         End Function
 
         ''' <summary>Stores a new code (hash only) and retires any older unused code for the user.</summary>
-        Public Shared Function Create(userId As Integer, codeHash As String, validMinutes As Integer) As Integer
+        Public Shared Function Create(userId As Integer, codeHash As String, validMinutes As Integer,
+                                      Optional purpose As String = PurposePasswordReset) As Integer
             Return Db.InTransaction(Of Integer)(
                 Function(conn, tx)
-                    Using retire = Db.Command(conn, "UPDATE password_resets SET used_at = NOW() WHERE user_id = @u AND used_at IS NULL",
-                                              tx, Db.P("@u", userId))
+                    Using retire = Db.Command(conn,
+                        "UPDATE password_resets SET used_at = NOW() WHERE user_id = @u AND purpose = @p AND used_at IS NULL",
+                        tx, Db.P("@u", userId), Db.P("@p", purpose))
                         retire.ExecuteNonQuery()
                     End Using
                     Using insert = Db.Command(conn,
-                        "INSERT INTO password_resets (user_id, code_hash, expires_at) " &
-                        "VALUES (@u, @h, DATE_ADD(NOW(), INTERVAL @m MINUTE)); SELECT LAST_INSERT_ID();",
-                        tx, Db.P("@u", userId), Db.P("@h", codeHash), Db.P("@m", validMinutes))
+                        "INSERT INTO password_resets (user_id, purpose, code_hash, expires_at) " &
+                        "VALUES (@u, @p, @h, DATE_ADD(NOW(), INTERVAL @m MINUTE)); SELECT LAST_INSERT_ID();",
+                        tx, Db.P("@u", userId), Db.P("@p", purpose), Db.P("@h", codeHash), Db.P("@m", validMinutes))
                         Return Db.ConvertValue(Of Integer)(insert.ExecuteScalar())
                     End Using
                 End Function)
@@ -45,10 +54,11 @@ Namespace Data
         End Sub
 
         ''' <summary>The user's newest unused code, or Nothing.</summary>
-        Public Shared Function GetLatestUnused(userId As Integer) As PasswordReset
+        Public Shared Function GetLatestUnused(userId As Integer, Optional purpose As String = PurposePasswordReset) As PasswordReset
             Dim t = Db.Query(
                 "SELECT id, user_id, code_hash, attempts, (expires_at <= NOW()) AS is_expired FROM password_resets " &
-                "WHERE user_id = @u AND used_at IS NULL ORDER BY id DESC LIMIT 1", Db.P("@u", userId))
+                "WHERE user_id = @u AND purpose = @p AND used_at IS NULL ORDER BY id DESC LIMIT 1",
+                Db.P("@u", userId), Db.P("@p", purpose))
             If t.Rows.Count = 0 Then Return Nothing
             Dim r = t.Rows(0)
             Return New PasswordReset With {
@@ -64,10 +74,16 @@ Namespace Data
                 Db.P("@id", resetId), Db.P("@max", Passwords.ResetMaxAttempts))
         End Function
 
-        ''' <summary>Marks a code used inside the reset transaction. False if it was already used or retired.</summary>
-        Public Shared Function MarkUsed(conn As MySqlConnection, tx As MySqlTransaction, resetId As Integer) As Boolean
-            Using cmd = Db.Command(conn, "UPDATE password_resets SET used_at = NOW() WHERE id = @id AND used_at IS NULL",
-                                   tx, Db.P("@id", resetId))
+        ''' <summary>
+        ''' Uses up a code inside the caller's transaction. False if it was already used, retired or expired, or belongs
+        ''' to another user or purpose.
+        ''' </summary>
+        Public Shared Function MarkUsed(conn As MySqlConnection, tx As MySqlTransaction, resetId As Integer, userId As Integer,
+                                        Optional purpose As String = PurposePasswordReset) As Boolean
+            Using cmd = Db.Command(conn,
+                "UPDATE password_resets SET used_at = NOW() " &
+                "WHERE id = @id AND user_id = @u AND purpose = @p AND used_at IS NULL AND expires_at > NOW()",
+                tx, Db.P("@id", resetId), Db.P("@u", userId), Db.P("@p", purpose))
                 Return cmd.ExecuteNonQuery() = 1
             End Using
         End Function

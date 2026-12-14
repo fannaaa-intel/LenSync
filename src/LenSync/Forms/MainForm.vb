@@ -10,7 +10,7 @@ Imports LenSync.UI.Controls
 Imports LenSync.UI.Dialogs
 
 ''' <summary>
-''' The shell (full window): ink sidebar with the modules this user may open, a header with the module title and
+''' The shell (full window): navy sidebar with the modules this user may open, a header with the module title and
 ''' a live clock, and a content area where module views slide in. Sign out returns to the login screen.
 ''' Borderless (BorderlessWindow): the header carries the window buttons and, with the sidebar's brand row, drags it.
 ''' </summary>
@@ -275,7 +275,7 @@ Public Class MainForm
     End Sub
 
     ' ==================================================================== sidebar
-    ''' <summary>Ink sidebar background: brand block, MODULES caption, user block above the footer actions.</summary>
+    ''' <summary>Navy gradient sidebar: brand block, MODULES caption, user block above the footer actions.</summary>
     Private NotInheritable Class SidebarPanel
         Inherits Panel
 
@@ -283,6 +283,7 @@ Public Class MainForm
         Private _userName As String = ""
         Private _role As String = ""
         Private _footerTop As Integer
+        Private _background As Bitmap   ' cached: the transparent nav items repaint it on every animation frame
 
         Public Sub New()
             DoubleBuffered = True
@@ -325,6 +326,33 @@ Public Class MainForm
             Invalidate()
         End Sub
 
+        Protected Overrides Sub OnSizeChanged(e As EventArgs)
+            MyBase.OnSizeChanged(e)
+            _background?.Dispose()
+            _background = Nothing
+        End Sub
+
+        Protected Overrides Sub OnPaintBackground(e As PaintEventArgs)
+            If Width <= 0 OrElse Height <= 0 Then Return
+            If _background Is Nothing Then
+                _background = New Bitmap(Width, Height)
+                Using g = Graphics.FromImage(_background)
+                    ' Fill first, smooth later: anti-aliasing would leave the outermost pixels half transparent.
+                    Using b = Gfx.InkBrush(New RectangleF(0, 0, Width, Height))
+                        g.FillRectangle(b, 0, 0, Width, Height)
+                    End Using
+                    g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
+                    Gfx.DrawGlow(g, New PointF(Width, 0), Width * 0.95F, Theme.Gold, 34)
+                End Using
+            End If
+            e.Graphics.DrawImageUnscaled(_background, 0, 0)
+        End Sub
+
+        Protected Overrides Sub Dispose(disposing As Boolean)
+            If disposing Then _background?.Dispose()
+            MyBase.Dispose(disposing)
+        End Sub
+
         Protected Overrides Sub OnPaint(e As PaintEventArgs)
             MyBase.OnPaint(e)
             Dim g = e.Graphics
@@ -332,38 +360,38 @@ Public Class MainForm
             Dim pad = Theme.Dpi(24)
 
             ' Brand block.
-            Dim markS = Theme.Dpi(30.0F)
-            Gfx.DrawBrandMark(g, New RectangleF(pad, Theme.Dpi(30), markS, markS), Theme.White, Theme.Dpi(1.5F))
-            Dim textX = pad + CInt(markS) + Theme.Dpi(14)
+            Dim markS = Theme.Dpi(38)
+            Brand.DrawBadge(g, New Rectangle(pad, Theme.Dpi(26), markS, markS))
+            Dim textX = pad + markS + Theme.Dpi(12)
             Gfx.DrawTracked(g, "LENSYNC", Theme.BodyBold, Theme.White, textX, Theme.Dpi(28), Theme.Dpi(3.5F))
             TextRenderer.DrawText(g, _studio, Theme.Label, New Rectangle(textX, Theme.Dpi(28) + Theme.BodyBold.Height + Theme.Dpi(1),
-                                  Width - textX - Theme.Dpi(12), Theme.Label.Height + 2), Theme.Silver,
-                                  TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine)
-            Using p As New Pen(Theme.Charcoal)
+                                  Width - textX - Theme.Dpi(12), Theme.Label.Height + 2), Theme.OnInkMuted,
+                                  TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine Or TextFormatFlags.NoPadding)
+            Using p As New Pen(Theme.InkLine)
                 g.DrawLine(p, pad, Theme.Dpi(88), Width - pad, Theme.Dpi(88))
             End Using
-            Gfx.DrawTracked(g, "MODULES", Theme.Caption, Theme.Slate, pad, Theme.Dpi(106), Theme.Dpi(2.2F))
+            Gfx.DrawTracked(g, "MODULES", Theme.Caption, Theme.OnInkMuted, pad, Theme.Dpi(106), Theme.Dpi(2.2F))
 
             ' User block above the footer actions.
             If _footerTop <= 0 Then Return
             Dim blockH = Theme.Dpi(58)
             Dim top = _footerTop - blockH
-            Using p As New Pen(Theme.Charcoal)
+            Using p As New Pen(Theme.InkLine)
                 g.DrawLine(p, pad, top - Theme.Dpi(8), Width - pad, top - Theme.Dpi(8))
             End Using
             Dim d = Theme.Dpi(36)
             Dim avatar As New Rectangle(pad, top + (blockH - d) \ 2, d, d)
-            Using b As New SolidBrush(Theme.Charcoal)
+            Using b As New SolidBrush(Theme.Gold)
                 g.FillEllipse(b, avatar)
             End Using
-            TextRenderer.DrawText(g, Initials(_userName), Theme.LabelBold, avatar, Theme.White,
+            TextRenderer.DrawText(g, Initials(_userName), Theme.LabelBold, avatar, Theme.Ink,
                                   TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix)
             Dim nameX = avatar.Right + Theme.Dpi(12)
             Dim nameW = Width - nameX - Theme.Dpi(12)
             Dim nameTop = top + (blockH - Theme.BodyBold.Height - Theme.Label.Height) \ 2
             TextRenderer.DrawText(g, _userName, Theme.BodyBold, New Rectangle(nameX, nameTop, nameW, Theme.BodyBold.Height), Theme.White,
                                   TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine)
-            TextRenderer.DrawText(g, _role, Theme.Label, New Rectangle(nameX, nameTop + Theme.BodyBold.Height, nameW, Theme.Label.Height), Theme.Silver,
+            TextRenderer.DrawText(g, _role, Theme.Label, New Rectangle(nameX, nameTop + Theme.BodyBold.Height, nameW, Theme.Label.Height), Theme.OnInkMuted,
                                   TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine)
         End Sub
 
@@ -439,10 +467,19 @@ Public Class MainForm
             Dim dividerX = _windowButtons.Left - Theme.Dpi(16)
             Dim clockRight = dividerX - Theme.Dpi(20)
             Dim leftW = clockRight - pad - rightW - Theme.Dpi(16)
-            TextRenderer.DrawText(g, _title, Theme.Title, New Rectangle(pad - Theme.Dpi(1), top, leftW, Theme.Title.Height), Theme.Ink,
-                                  TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine)
-            TextRenderer.DrawText(g, _subtitle, Theme.Label, New Rectangle(pad, top + Theme.Title.Height, leftW, Theme.Label.Height), Theme.Slate,
-                                  TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine)
+            ' Gold accent bar: "you are here", next to the module title.
+            Dim barW = Theme.Dpi(4.0F)
+            Dim barTop = top + Theme.Dpi(6.0F)
+            Using path = Gfx.RoundedRect(New RectangleF(pad, barTop, barW, blockH - Theme.Dpi(8.0F)), barW / 2)
+                Using b As New SolidBrush(Theme.Gold)
+                    g.FillPath(b, path)
+                End Using
+            End Using
+            Dim textX = pad + Theme.Dpi(16)
+            leftW -= Theme.Dpi(16)
+            Const line As TextFormatFlags = TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine Or TextFormatFlags.NoPadding
+            TextRenderer.DrawText(g, _title, Theme.Title, New Rectangle(textX - Theme.Dpi(1), top, leftW, Theme.Title.Height), Theme.Ink, line)
+            TextRenderer.DrawText(g, _subtitle, Theme.Label, New Rectangle(textX, top + Theme.Title.Height, leftW, Theme.Label.Height), Theme.Slate, line)
 
             Dim rx = clockRight - rightW
             Dim rTop = (Height - Theme.BodyBold.Height - Theme.Label.Height) \ 2

@@ -25,10 +25,10 @@ Namespace Modules
         Private Shared ReadOnly Periods As SalesPeriod() = {SalesPeriod.Daily, SalesPeriod.Weekly, SalesPeriod.Monthly}
 
         ' "Revenue": the total of the receipts issued today (downpayment included), voided ones never counted.
-        Private ReadOnly _tileSales As New StatTile() With {.Text = "Today's revenue", .IsMoney = True}
-        Private ReadOnly _tileShoots As New StatTile() With {.Text = "Shoots today"}
+        Private ReadOnly _tileSales As New StatTile() With {.Text = "Today's revenue", .IsMoney = True, .Surface = TileSurface.Navy, .Icon = LineIcon.AddService}
+        Private ReadOnly _tileShoots As New StatTile() With {.Text = "Shoots today", .Icon = LineIcon.Bookings}
         ' "Balance": what customers still owe on approved bookings (package price - downpayment).
-        Private ReadOnly _tileBalance As New StatTile() With {.Text = "Balance", .IsMoney = True}
+        Private ReadOnly _tileBalance As New StatTile() With {.Text = "Balance", .IsMoney = True, .Surface = TileSurface.Gold, .Icon = LineIcon.Clock}
         Private ReadOnly _chart As New SalesChart()
         Private ReadOnly _period As New LsSelect()
         Private ReadOnly _recent As New LsGrid()

@@ -184,7 +184,7 @@ Namespace UI.Dialogs
 
         Protected Overrides Sub PaintCard(g As Graphics)
             Dim pad = Theme.Dpi(BasePad)
-            Gfx.DrawTracked(g, If(_caption, "").ToUpperInvariant(), Theme.Caption, Theme.Slate, pad, _captionTop, Theme.Dpi(2.2F))
+            Gfx.DrawTracked(g, If(_caption, "").ToUpperInvariant(), Theme.Caption, Theme.GoldText, pad, _captionTop, Theme.Dpi(2.2F))
             ' NoPadding keeps heading and subtitle flush with the caption and the field labels.
             Const flags As TextFormatFlags = TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix Or TextFormatFlags.TextBoxControl Or TextFormatFlags.NoPadding
             TextRenderer.DrawText(g, _heading, _headingFont, _headingRect, Theme.Ink, flags)

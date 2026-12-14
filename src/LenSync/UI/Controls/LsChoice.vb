@@ -149,7 +149,7 @@ Namespace UI.Controls
             Dim inner = Theme.Dpi(4.0F)
             If _selected >= 0 Then
                 Dim thumb As New RectangleF(_thumbX, inner, segW, Height - inner * 2)
-                Using path = Gfx.RoundedRect(thumb, Theme.Dpi(4.0F))
+                Using path = Gfx.RoundedRect(thumb, Theme.Dpi(CSng(Theme.RadiusSmall)) - inner / 2)
                     Using b As New SolidBrush(If(Enabled, Theme.Ink, Theme.Silver))
                         g.FillPath(b, path)
                     End Using

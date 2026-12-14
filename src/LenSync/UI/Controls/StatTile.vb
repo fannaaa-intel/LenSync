@@ -7,9 +7,19 @@ Imports LenSync.Core
 
 Namespace UI.Controls
 
+    ''' <summary>Surface of a <see cref="StatTile"/>. Decoration only: caption and note carry the meaning.</summary>
+    Public Enum TileSurface
+        ''' <summary>White card.</summary>
+        Plain
+        ''' <summary>Navy gradient: the one number that leads the screen.</summary>
+        Navy
+        ''' <summary>Light gold: money still to collect (like Receivables in LenSync Accounting).</summary>
+        Gold
+    End Enum
+
     ''' <summary>
-    ''' A headline number on a white card: spaced caption, large value that counts up when it changes, and a short
-    ''' note underneath. Viewfinder brackets frame it; a clickable tile darkens them on hover and shows a chevron.
+    ''' A headline number on a card: spaced caption, large value that counts up when it changes, a short note underneath
+    ''' and an icon chip when there is room for it. A clickable tile shows a chevron, and gold viewfinder brackets on hover.
     ''' Keyboard: Tab to it, Enter/Space to open.
     ''' </summary>
     Public Class StatTile
@@ -31,6 +41,11 @@ Namespace UI.Controls
             BackColor = Theme.Snow
             AccessibleRole = AccessibleRole.StaticText
         End Sub
+
+        Public Property Surface As TileSurface = TileSurface.Plain
+
+        ''' <summary>Icon in the chip at the bottom right (left out on tiles too narrow for it).</summary>
+        Public Property Icon As LineIcon?
 
         Public Property IsMoney As Boolean
             Get
@@ -141,33 +156,77 @@ Namespace UI.Controls
             ' Focus outline only for keyboard users (Windows' focus cues), so the first tile doesn't look selected on open.
             Dim keyFocus = _clickable AndAlso Focused AndAlso ShowFocusCues
             Dim active = _clickable AndAlso (_hover OrElse keyFocus)
-            Using path = Gfx.RoundedRect(New RectangleF(0.5F, 0.5F, Width - 1.5F, Height - 1.5F), Theme.Dpi(CSng(Theme.Radius)))
-                Using b As New SolidBrush(Theme.White)
-                    g.FillPath(b, path)
-                End Using
-                Using p As New Pen(If(keyFocus, Theme.Ink, If(active, Theme.Silver, Theme.Mist)), If(keyFocus, Theme.Dpi(1.5F), 1.0F))
-                    g.DrawPath(p, path)
-                End Using
+            Dim onNavy = Surface = TileSurface.Navy
+            Dim card As New RectangleF(0.5F, 0.5F, Width - 1.5F, Height - 1.5F)
+            Using path = Gfx.RoundedRect(card, Theme.Dpi(CSng(Theme.Radius)))
+                If onNavy Then
+                    Using b = Gfx.InkBrush(card)
+                        g.FillPath(b, path)
+                    End Using
+                    Dim state = g.Save()
+                    g.SetClip(path, Drawing2D.CombineMode.Intersect)
+                    Gfx.DrawGlow(g, New PointF(Width, Height), Height * 1.3F, Theme.Gold, If(active, 70, 46))
+                    g.Restore(state)
+                Else
+                    Using b As New SolidBrush(If(Surface = TileSurface.Gold, Theme.GoldWash, Theme.White))
+                        g.FillPath(b, path)
+                    End Using
+                    Dim edge = If(Surface = TileSurface.Gold, Theme.GoldWashEdge, If(active, Theme.Silver, Theme.Mist))
+                    Using p As New Pen(edge, 1.0F)
+                        g.DrawPath(p, path)
+                    End Using
+                End If
+                If keyFocus Then
+                    Using p As New Pen(If(onNavy, Theme.Gold, Theme.Ink), Theme.Dpi(2.0F))
+                        g.DrawPath(p, path)
+                    End Using
+                End If
             End Using
-            Dim inset = Theme.Dpi(8.0F)
-            Using p As New Pen(If(active, Theme.Ink, Theme.Mist), Theme.Dpi(1.25F))
-                Gfx.DrawViewfinder(g, New RectangleF(inset, inset, Width - inset * 2 - 1, Height - inset * 2 - 1), Theme.Dpi(10.0F), p)
-            End Using
+            If active Then
+                Dim inset = Theme.Dpi(8.0F)
+                Using p As New Pen(If(onNavy, Theme.Gold, Theme.GoldDeep), Theme.Dpi(1.5F))
+                    Gfx.DrawViewfinder(g, New RectangleF(inset, inset, Width - inset * 2 - 1, Height - inset * 2 - 1), Theme.Dpi(9.0F), p)
+                End Using
+            End If
 
+            Dim captionColor = If(onNavy, Theme.Gold, If(Surface = TileSurface.Gold, Theme.GoldText, Theme.Slate))
+            Dim valueColor = If(onNavy, Theme.White, Theme.Ink)
+            Dim noteColor = If(onNavy, Theme.OnInkMuted, If(Surface = TileSurface.Gold, Theme.GoldText, Theme.Slate))
             Dim pad = Theme.Dpi(22)
             Dim w = Width - pad * 2
             Dim y = Theme.Dpi(18)
-            Gfx.DrawTracked(g, If(Text, "").ToUpperInvariant(), Theme.Caption, Theme.Slate, pad, y, Theme.Dpi(2.0F))
+            Gfx.DrawTracked(g, If(Text, "").ToUpperInvariant(), Theme.Caption, captionColor, pad, y, Theme.Dpi(2.0F))
             If _clickable Then
                 Dim s = Theme.Dpi(14.0F)
                 Gfx.DrawChevron(g, New RectangleF(Width - pad - s, y + (Theme.Caption.Height - s) / 2, s, s),
-                                If(active, Theme.Ink, Theme.Silver), Theme.Dpi(1.5F), horizontal:=1)
+                                If(active, valueColor, If(onNavy, Theme.OnInkMuted, Theme.Silver)), Theme.Dpi(1.5F), horizontal:=1)
             End If
             y += Theme.Caption.Height + Theme.Dpi(6)
             Const one As TextFormatFlags = TextFormatFlags.NoPrefix Or TextFormatFlags.SingleLine Or TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPadding
-            TextRenderer.DrawText(g, Format(_shown), Theme.TitleLarge, New Rectangle(pad - Theme.Dpi(1), y, w, Theme.TitleLarge.Height), Theme.Ink, one)
+
+            ' The chip gives way to the number. It is measured on the final value so it doesn't flicker while counting up.
+            Dim chipS = Theme.Dpi(40)
+            Dim valueW = TextRenderer.MeasureText(g, Format(_value), Theme.TitleLarge, New Size(Integer.MaxValue, Integer.MaxValue),
+                                                  one And Not TextFormatFlags.EndEllipsis).Width
+            If Icon.HasValue AndAlso valueW + Theme.Dpi(20) + chipS <= w Then
+                Dim chip As New RectangleF(Width - pad - chipS, Height - Theme.Dpi(16) - chipS, chipS, chipS)
+                If onNavy Then
+                    Gfx.DrawGlass(g, chip, Theme.Dpi(12.0F))
+                Else
+                    Using path = Gfx.RoundedRect(chip, Theme.Dpi(12.0F))
+                        Using b As New SolidBrush(If(Surface = TileSurface.Gold, Theme.White, Theme.SnowHover))
+                            g.FillPath(b, path)
+                        End Using
+                    End Using
+                End If
+                Dim glyphS = Theme.Dpi(18.0F)
+                Gfx.DrawLineIcon(g, Icon.Value, New RectangleF(chip.X + (chipS - glyphS) / 2, chip.Y + (chipS - glyphS) / 2, glyphS, glyphS),
+                                 If(onNavy, Theme.Gold, If(Surface = TileSurface.Gold, Theme.GoldText, Theme.Ink)), Theme.Dpi(1.5F))
+                w -= chipS + Theme.Dpi(10)
+            End If
+            TextRenderer.DrawText(g, Format(_shown), Theme.TitleLarge, New Rectangle(pad - Theme.Dpi(1), y, w, Theme.TitleLarge.Height), valueColor, one)
             TextRenderer.DrawText(g, _note, Theme.Hint, New Rectangle(pad, Height - Theme.Dpi(16) - Theme.Hint.Height, w, Theme.Hint.Height + 2),
-                                  Theme.Slate, one)
+                                  noteColor, one)
         End Sub
 
         Protected Overrides Sub Dispose(disposing As Boolean)

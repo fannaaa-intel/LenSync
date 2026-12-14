@@ -5,7 +5,7 @@ Option Infer On
 Namespace UI.Controls
 
     ''' <summary>
-    ''' Monochrome read-only list. No visible scrollbars (wheel and arrow keys still scroll), an ink bar marks the
+    ''' Read-only list. No visible scrollbars (wheel and arrow keys still scroll), a gold bar marks the
     ''' selected row, "status" columns draw as pills, a hint appears when more rows are below, and an empty-state
     ''' message shows when there are no rows. Columns: add with AddTextColumn / AddStatusColumn.
     ''' </summary>
@@ -16,8 +16,8 @@ Namespace UI.Controls
         Private _emptyText As String = "Nothing here yet."
 
         ''' <summary>
-        ''' Status texts drawn as a solid ink pill (the state that matters most on that list, e.g. "Active" or
-        ''' "Needs downpayment"); every other status is an outline. Weight, not color, carries the meaning.
+        ''' Status texts drawn as a solid navy pill (the state that matters most on that list, e.g. "Active" or
+        ''' "Needs downpayment"); every other status is a light tint. Weight, not color, carries the meaning.
         ''' </summary>
         Public ReadOnly Property SolidStatuses As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {"Active"}
 
@@ -46,10 +46,10 @@ Namespace UI.Controls
             ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing
             ColumnHeadersHeight = Theme.Dpi(40)
             With ColumnHeadersDefaultCellStyle
-                .BackColor = Theme.White
-                .ForeColor = Theme.Slate
-                .SelectionBackColor = Theme.White
-                .SelectionForeColor = Theme.Slate
+                .BackColor = Theme.Snow
+                .ForeColor = Theme.Ink
+                .SelectionBackColor = Theme.Snow
+                .SelectionForeColor = Theme.Ink
                 .Font = Theme.LabelBold
                 .Padding = New Padding(Theme.Dpi(14), 0, Theme.Dpi(8), 0)
                 .WrapMode = DataGridViewTriState.False
@@ -58,7 +58,7 @@ Namespace UI.Controls
             With DefaultCellStyle
                 .BackColor = Theme.White
                 .ForeColor = Theme.Charcoal
-                .SelectionBackColor = Theme.Snow
+                .SelectionBackColor = Theme.RowSelected
                 .SelectionForeColor = Theme.Ink
                 .Font = Theme.Body
                 .Padding = New Padding(Theme.Dpi(14), 0, Theme.Dpi(8), 0)
@@ -243,12 +243,15 @@ Namespace UI.Controls
                             g.FillPath(b, path)
                         End Using
                     Else
+                        Using b As New SolidBrush(Theme.SnowHover)
+                            g.FillPath(b, path)
+                        End Using
                         Using p As New Pen(Theme.Silver)
                             g.DrawPath(p, path)
                         End Using
                     End If
                 End Using
-                TextRenderer.DrawText(g, text, Theme.LabelBold, r, If(solid, Theme.White, Theme.Slate),
+                TextRenderer.DrawText(g, text, Theme.LabelBold, r, If(solid, Theme.White, Theme.Charcoal),
                                       TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix)
             End If
             e.Handled = True
@@ -257,7 +260,7 @@ Namespace UI.Controls
         Protected Overrides Sub OnRowPostPaint(e As DataGridViewRowPostPaintEventArgs)
             MyBase.OnRowPostPaint(e)
             If Not Rows(e.RowIndex).Selected Then Return
-            Using b As New SolidBrush(Theme.Ink)
+            Using b As New SolidBrush(Theme.Gold)
                 e.Graphics.FillRectangle(b, e.RowBounds.X, e.RowBounds.Y + Theme.Dpi(6), Theme.Dpi(3), e.RowBounds.Height - Theme.Dpi(12))
             End Using
         End Sub

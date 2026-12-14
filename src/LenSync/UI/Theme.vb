@@ -5,7 +5,10 @@ Option Infer On
 Namespace UI
 
     ''' <summary>
-    ''' LENSYNC design tokens. Minimalist monochrome: every color, font and size used by the UI lives here.
+    ''' LENSYNC design tokens: navy, white and gold, the look shared by the three LenSync systems (studio SMS,
+    ''' accounting, billing). Every color, font and size used by the UI lives here. Token names are roles
+    ''' (Ink = the navy brand color, Charcoal = body text...), so controls don't know which palette is in use.
+    ''' Gold means FOCUS: the main action, where you are, today. It is never a status and never body text on white.
     ''' Meaning never depends on color; icons, weight, text and motion carry it.
     ''' </summary>
     Public NotInheritable Class Theme
@@ -13,24 +16,42 @@ Namespace UI
         Private Sub New()
         End Sub
 
-        ' ---------------------------------------------------------------- palette (black, white, grays only)
-        Public Shared ReadOnly Ink As Color = ColorTranslator.FromHtml("#111111")       ' sidebar, primary buttons
-        Public Shared ReadOnly Charcoal As Color = ColorTranslator.FromHtml("#2B2B2B")  ' body text, primary hover
-        Public Shared ReadOnly Slate As Color = ColorTranslator.FromHtml("#6B6B6B")     ' secondary text
-        Public Shared ReadOnly Silver As Color = ColorTranslator.FromHtml("#A3A3A3")    ' borders, disabled
-        Public Shared ReadOnly Mist As Color = ColorTranslator.FromHtml("#E5E5E5")      ' dividers
-        Public Shared ReadOnly Snow As Color = ColorTranslator.FromHtml("#F5F5F5")      ' page background
+        ' ---------------------------------------------------------------- palette (contrast on White in brackets)
+        Public Shared ReadOnly Ink As Color = ColorTranslator.FromHtml("#102A4C")       ' navy: headings, sidebar, selected (14.4:1)
+        Public Shared ReadOnly Charcoal As Color = ColorTranslator.FromHtml("#243B5E")  ' body text (11.2:1)
+        Public Shared ReadOnly Slate As Color = ColorTranslator.FromHtml("#5A6B85")     ' secondary text (5.4:1)
+        Public Shared ReadOnly Silver As Color = ColorTranslator.FromHtml("#97A6BB")    ' borders, disabled
+        Public Shared ReadOnly Mist As Color = ColorTranslator.FromHtml("#E1E7EF")      ' dividers, card borders
+        Public Shared ReadOnly Snow As Color = ColorTranslator.FromHtml("#F4F7FB")      ' page background
         Public Shared ReadOnly White As Color = Color.White                             ' cards
-        ' Interaction shades (still grays) so hover/press never needs a new hue.
-        Public Shared ReadOnly InkPressed As Color = Color.Black
-        Public Shared ReadOnly SnowHover As Color = ColorTranslator.FromHtml("#EDEDED")
-        Public Shared ReadOnly MistPressed As Color = ColorTranslator.FromHtml("#DCDCDC")
-        Public Shared ReadOnly Overlay As Color = Color.Black
-        ' Sign-in brand panel: an ink gradient with frosted (translucent white) cards on it.
-        Public Shared ReadOnly InkDeep As Color = ColorTranslator.FromHtml("#070707")
-        Public Shared ReadOnly GlassOnInk As Color = Color.FromArgb(16, Color.White)
-        Public Shared ReadOnly GlassBorderOnInk As Color = Color.FromArgb(34, Color.White)
-        ' Window close button: the ONE hue in the app (agreed with the owner 2026-12-10). It is the Windows-standard
+        ' Interaction shades (navy tints) so hover/press never needs a new hue.
+        Public Shared ReadOnly SnowHover As Color = ColorTranslator.FromHtml("#EAF0F7")
+        Public Shared ReadOnly MistPressed As Color = ColorTranslator.FromHtml("#D8E1EC")
+        Public Shared ReadOnly RowSelected As Color = ColorTranslator.FromHtml("#E3EBF6")
+        Public Shared ReadOnly Overlay As Color = ColorTranslator.FromHtml("#0A1C35")
+
+        ' Gold accent. Gold / GoldHover / GoldPressed are fills behind navy text (7.4:1) or marks on navy;
+        ' GoldDeep is for lines on white; GoldText is the only gold used for words on white (5:1).
+        Public Shared ReadOnly Gold As Color = ColorTranslator.FromHtml("#E0B455")
+        Public Shared ReadOnly GoldHover As Color = ColorTranslator.FromHtml("#E9C677")
+        Public Shared ReadOnly GoldPressed As Color = ColorTranslator.FromHtml("#C99A3A")
+        Public Shared ReadOnly GoldDeep As Color = ColorTranslator.FromHtml("#A97A1C")
+        Public Shared ReadOnly GoldText As Color = ColorTranslator.FromHtml("#8A6A12")
+        ''' <summary>Light gold wash (notices, the "still owed" tile) and the edge drawn around it.</summary>
+        Public Shared ReadOnly GoldWash As Color = ColorTranslator.FromHtml("#FBF4E2")
+        Public Shared ReadOnly GoldWashEdge As Color = ColorTranslator.FromHtml("#F0DDB0")
+        ''' <summary>Soft ring around the focused input.</summary>
+        Public Shared ReadOnly FocusHalo As Color = ColorTranslator.FromHtml("#F5E3B5")
+
+        ' Navy surfaces (sidebar, sign-in panel, main tile): a gradient InkDeep -> Ink -> InkLift with frosted
+        ' (translucent white) chips on it.
+        Public Shared ReadOnly InkDeep As Color = ColorTranslator.FromHtml("#0A1C35")
+        Public Shared ReadOnly InkLift As Color = ColorTranslator.FromHtml("#1E3F6C")
+        Public Shared ReadOnly InkLine As Color = ColorTranslator.FromHtml("#2A4872")    ' dividers on navy
+        Public Shared ReadOnly OnInkMuted As Color = ColorTranslator.FromHtml("#A9BCD6") ' secondary text on navy (7.4:1)
+        Public Shared ReadOnly GlassOnInk As Color = Color.FromArgb(20, Color.White)
+        Public Shared ReadOnly GlassBorderOnInk As Color = Color.FromArgb(44, Color.White)
+        ' Window close button: the one hue besides navy and gold (agreed with the owner 2026-12-10). It is the Windows-standard
         ' close cue; meaning still comes from the X glyph, the color only confirms it.
         Public Shared ReadOnly CloseHover As Color = ColorTranslator.FromHtml("#E81123")
         Public Shared ReadOnly ClosePressed As Color = ColorTranslator.FromHtml("#A50E1A")
@@ -78,6 +99,12 @@ Namespace UI
         Public NotInheritable Class Print
             Private Sub New()
             End Sub
+            ' Paper stays black and gray whatever the screen theme is: receipts and reports go to ordinary
+            ' (often black-only) printers, where navy would be dithered and 6.5 pt text would turn fuzzy.
+            Public Shared ReadOnly Ink As Color = ColorTranslator.FromHtml("#111111")
+            Public Shared ReadOnly Slate As Color = ColorTranslator.FromHtml("#6B6B6B")
+            Public Shared ReadOnly Silver As Color = ColorTranslator.FromHtml("#A3A3A3")
+            Public Shared ReadOnly Mist As Color = ColorTranslator.FromHtml("#E5E5E5")
             Public Shared ReadOnly Studio As New Font(FontFamilySemibold, 12.0F, FontStyle.Regular, GraphicsUnit.Point)
             Public Shared ReadOnly DocTitle As New Font(FontFamilySemibold, 9.5F, FontStyle.Regular, GraphicsUnit.Point)
             Public Shared ReadOnly Body As New Font(FontFamilyName, 8.0F, FontStyle.Regular, GraphicsUnit.Point)
@@ -89,8 +116,8 @@ Namespace UI
         End Class
 
         ' ---------------------------------------------------------------- sizes (96-dpi values; wrap with Dpi())
-        Public Const RadiusSmall As Integer = 6
-        Public Const Radius As Integer = 8
+        Public Const RadiusSmall As Integer = 10
+        Public Const Radius As Integer = 14
         Public Const ButtonHeight As Integer = 38
         Public Const ButtonMinWidth As Integer = 112
         Public Const InputHeight As Integer = 32

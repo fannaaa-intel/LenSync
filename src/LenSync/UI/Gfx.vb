@@ -60,6 +60,79 @@ Namespace UI
             Return path
         End Function
 
+        ''' <summary>The navy gradient of the sidebar, sign-in panel and main tile (dark top-left to lifted bottom-right).</summary>
+        Public Shared Function InkBrush(r As RectangleF) As LinearGradientBrush
+            ' One pixel larger than the area: GDI+ wraps the first color around at the exact edge.
+            Dim b As New LinearGradientBrush(New RectangleF(r.X - 1, r.Y - 1, Math.Max(1, r.Width) + 2, Math.Max(1, r.Height) + 2),
+                                             Theme.InkDeep, Theme.InkLift, LinearGradientMode.ForwardDiagonal)
+            b.InterpolationColors = New ColorBlend() With {
+                .Colors = {Theme.InkDeep, Theme.Ink, Theme.InkLift}, .Positions = {0.0F, 0.55F, 1.0F}}
+            Return b
+        End Function
+
+        ''' <summary>A round light that fades to nothing, with no visible edge.</summary>
+        Public Shared Sub DrawGlow(g As Graphics, center As PointF, radius As Single, color As Color, alpha As Integer)
+            If radius < 2 Then Return
+            Using path As New GraphicsPath()
+                path.AddEllipse(center.X - radius, center.Y - radius, radius * 2, radius * 2)
+                Using b As New PathGradientBrush(path)
+                    b.CenterPoint = center
+                    b.CenterColor = Drawing.Color.FromArgb(alpha, color)
+                    b.SurroundColors = {Drawing.Color.FromArgb(0, color)}
+                    b.Blend = New Blend() With {.Factors = {0.0F, 0.25F, 0.65F, 1.0F}, .Positions = {0.0F, 0.4F, 0.75F, 1.0F}}
+                    g.FillPath(b, path)
+                End Using
+            End Using
+        End Sub
+
+        ''' <summary>A frosted-glass rounded rectangle on navy; <paramref name="p"/> (0..1) fades it in.</summary>
+        Public Shared Sub DrawGlass(g As Graphics, r As RectangleF, radius As Single, Optional p As Single = 1)
+            Using path = RoundedRect(New RectangleF(r.X, r.Y, r.Width - 1, r.Height - 1), radius)
+                Using b As New SolidBrush(Color.FromArgb(CInt(Theme.GlassOnInk.A * p), Theme.GlassOnInk))
+                    g.FillPath(b, path)
+                End Using
+                Using pen As New Pen(Color.FromArgb(CInt(Theme.GlassBorderOnInk.A * p), Theme.GlassBorderOnInk), 1.0F)
+                    g.DrawPath(pen, path)
+                End Using
+            End Using
+        End Sub
+
+        ''' <summary>
+        ''' The box of every input (text, drop-down, date). <paramref name="focusT"/> (0..1) grows a soft gold halo and
+        ''' turns the edge gold: gold marks where the user is typing.
+        ''' </summary>
+        Public Shared Sub DrawField(g As Graphics, size As Size, radius As Single, fill As Color, idleEdge As Color, focusT As Double)
+            Dim ring = CSng(Theme.Dpi(3.0F) * focusT)
+            Dim outer As New RectangleF(0.5F, 0.5F, size.Width - 1.0F, size.Height - 1.0F)
+            If ring > 0.2F Then
+                Using path = RoundedRect(outer, radius), b As New SolidBrush(Theme.FocusHalo)
+                    g.FillPath(b, path)
+                End Using
+            End If
+            Dim inner As New RectangleF(outer.X + ring, outer.Y + ring, outer.Width - ring * 2, outer.Height - ring * 2)
+            Using path = RoundedRect(inner, Math.Max(1.0F, radius - ring / 2))
+                Using b As New SolidBrush(fill)
+                    g.FillPath(b, path)
+                End Using
+                Using p As New Pen(Theme.Blend(idleEdge, Theme.GoldDeep, focusT), 1.0F + CSng(Theme.DpiScale * 0.4 * focusT))
+                    g.DrawPath(p, path)
+                End Using
+            End Using
+        End Sub
+
+        ''' <summary>Draws an image scaled into <paramref name="r"/> at opacity <paramref name="p"/>.</summary>
+        Public Shared Sub DrawFaded(g As Graphics, img As Image, r As Rectangle, Optional p As Single = 1)
+            If p <= 0.001F Then Return
+            If p >= 0.999F Then
+                g.DrawImage(img, r)
+                Return
+            End If
+            Using attrs As New Imaging.ImageAttributes()
+                attrs.SetColorMatrix(New Imaging.ColorMatrix() With {.Matrix33 = p})
+                g.DrawImage(img, r, 0, 0, img.Width, img.Height, GraphicsUnit.Pixel, attrs)
+            End Using
+        End Sub
+
         ''' <summary>
         ''' Camera viewfinder corner brackets: LENSYNC's signature decoration. <paramref name="t"/> (0..1) grows the
         ''' arms from the corners so the frame "focuses" in during open animations.

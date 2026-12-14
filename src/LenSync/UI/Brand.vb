@@ -43,6 +43,28 @@ Namespace UI
             If AppIcon IsNot Nothing Then f.Icon = AppIcon
         End Sub
 
+        ''' <summary>
+        ''' The logo on a white rounded tile, for navy backgrounds (the shutter's dark blades need a light ground).
+        ''' <paramref name="p"/> (0..1) fades it in from navy.
+        ''' </summary>
+        Public Shared Sub DrawBadge(g As Graphics, r As Rectangle, Optional p As Single = 1)
+            Using path = Gfx.RoundedRect(New RectangleF(r.X, r.Y, r.Width, r.Height), r.Width * 0.25F)
+                Using b As New SolidBrush(Theme.Blend(Theme.Ink, Theme.White, p))
+                    g.FillPath(b, path)
+                End Using
+            End Using
+            Dim inset = Math.Max(1, r.Width \ 10)
+            Dim logoRect As New Rectangle(r.X + inset, r.Y + inset, r.Width - inset * 2, r.Height - inset * 2)
+            If Logo IsNot Nothing Then
+                Dim mode = g.InterpolationMode
+                g.InterpolationMode = Drawing2D.InterpolationMode.HighQualityBicubic
+                Gfx.DrawFaded(g, Logo, logoRect, p)
+                g.InterpolationMode = mode
+            Else
+                Gfx.DrawBrandMark(g, logoRect, Theme.Ink, Theme.Dpi(1.5F))
+            End If
+        End Sub
+
         Private Shared Sub EnsureLoaded()
             If _loaded Then Return
             _loaded = True

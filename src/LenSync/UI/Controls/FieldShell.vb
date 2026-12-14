@@ -156,17 +156,8 @@ Namespace UI.Controls
         Protected Overrides Sub OnPaint(e As PaintEventArgs)
             Dim g = e.Graphics
             Gfx.HighQuality(g)
-            Dim r As New RectangleF(0.5F, 0.5F, Width - 1.0F, Height - 1.0F)
-            Using path = Gfx.RoundedRect(r, Theme.Dpi(CSng(Theme.RadiusSmall)))
-                Using b As New SolidBrush(If(Enabled, Theme.White, Theme.Snow))
-                    g.FillPath(b, path)
-                End Using
-                Dim idle = If(_hover AndAlso Enabled, Theme.Slate, Theme.Silver)
-                Dim border = If(Enabled, Theme.Blend(idle, Theme.Ink, _focusT), Theme.Mist)
-                Using p As New Pen(border, 1.0F + CSng(Theme.DpiScale * 0.6 * _focusT))
-                    g.DrawPath(p, path)
-                End Using
-            End Using
+            Dim idle = If(Not Enabled, Theme.Mist, If(_hover, Theme.Slate, Theme.Silver))
+            Gfx.DrawField(g, Size, Theme.Dpi(CSng(Theme.RadiusSmall)), If(Enabled, Theme.White, Theme.Snow), idle, If(Enabled, _focusT, 0))
             Dim s = Theme.Dpi(16.0F)
             Gfx.DrawChevron(g, New RectangleF(Width - ChevronArea + (ChevronArea - s) / 2 - Theme.Dpi(2), (Height - s) / 2, s, s),
                             If(Enabled, Theme.Blend(Theme.Slate, Theme.Ink, _focusT), Theme.Mist), Theme.Dpi(1.5F), up:=IsOpen)

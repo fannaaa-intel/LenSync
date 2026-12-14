@@ -281,28 +281,21 @@ Namespace UI.Controls
                 Dim boxH = _box.PreferredHeight
                 _box.Bounds = New Rectangle(IconArea, Math.Max(0, (Height - boxH) \ 2), Math.Max(10, Width - IconArea - eyeW), boxH)
             End If
-            _eye.Bounds = New Rectangle(Width - Theme.Dpi(38), Theme.Dpi(2), Theme.Dpi(36), Math.Max(0, Height - Theme.Dpi(4)))
+            _eye.Bounds = New Rectangle(Width - Theme.Dpi(38), Theme.Dpi(6), Theme.Dpi(32), Math.Max(0, Height - Theme.Dpi(12)))
         End Sub
 
         Protected Overrides Sub OnPaint(e As PaintEventArgs)
             Dim g = e.Graphics
             Gfx.HighQuality(g)
-            Dim r As New RectangleF(0.5F, 0.5F, Width - 1.0F, Height - 1.0F)
-            Using path = Gfx.RoundedRect(r, Theme.Dpi(CSng(If(_soft, Theme.Radius, Theme.RadiusSmall))))
-                Using b As New SolidBrush(FillColor())
-                    g.FillPath(b, path)
-                End Using
-                Dim idle As Color
-                If _soft Then
-                    idle = If(_hover AndAlso Enabled, Theme.Silver, Theme.Mist)
-                Else
-                    idle = If(_hover AndAlso Enabled, Theme.Slate, Theme.Silver)
-                End If
-                Dim border = If(Enabled, Theme.Blend(idle, Theme.Ink, _focusT), Theme.Mist)
-                Using p As New Pen(border, 1.0F + CSng(Theme.DpiScale * 0.6 * _focusT))
-                    g.DrawPath(p, path)
-                End Using
-            End Using
+            Dim idle As Color
+            If Not Enabled Then
+                idle = Theme.Mist
+            ElseIf _soft Then
+                idle = If(_hover, Theme.Silver, Theme.Mist)
+            Else
+                idle = If(_hover, Theme.Slate, Theme.Silver)
+            End If
+            Gfx.DrawField(g, Size, Theme.Dpi(CSng(Theme.RadiusSmall)), FillColor(), idle, If(Enabled, _focusT, 0))
             If _icon.HasValue Then
                 Dim s = Theme.Dpi(16.0F)
                 Dim iconColor = If(Enabled, Theme.Blend(Theme.Silver, Theme.Ink, _focusT), Theme.Mist)

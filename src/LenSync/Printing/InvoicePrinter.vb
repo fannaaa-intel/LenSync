@@ -102,12 +102,12 @@ Namespace Printing
             Dim inner = right - left
 
             ' Brand motif: thin viewfinder brackets framing the page.
-            Using pen As New Pen(Theme.Silver, 0.8F)
+            Using pen As New Pen(Theme.Print.Silver, 0.8F)
                 Gfx.DrawViewfinder(g, New RectangleF(10, 10, PageWidthPt - 20, pageHeight - 20), 16, pen)
             End Using
 
             If r.PrintedCount > 0 Then
-                Text(g, $"REPRINT · COPY {r.PrintedCount + 1}", Theme.Print.SmallBold, Theme.Slate, New RectangleF(left, 14, inner, 10), StringAlignment.Far)
+                Text(g, $"REPRINT · COPY {r.PrintedCount + 1}", Theme.Print.SmallBold, Theme.Print.Slate, New RectangleF(left, 14, inner, 10), StringAlignment.Far)
             End If
 
             ' Studio header.
@@ -123,13 +123,13 @@ Namespace Printing
                     y += h + 4
                 End Using
             End If
-            y = Line(g, r.BusinessName, Theme.Print.Studio, Theme.Ink, left, inner, y, StringAlignment.Center)
-            If r.Address.Length > 0 Then y = Line(g, r.Address, Theme.Print.Small, Theme.Slate, left, inner, y, StringAlignment.Center)
-            If r.Contact.Length > 0 Then y = Line(g, r.Contact, Theme.Print.Small, Theme.Slate, left, inner, y, StringAlignment.Center)
+            y = Line(g, r.BusinessName, Theme.Print.Studio, Theme.Print.Ink, left, inner, y, StringAlignment.Center)
+            If r.Address.Length > 0 Then y = Line(g, r.Address, Theme.Print.Small, Theme.Print.Slate, left, inner, y, StringAlignment.Center)
+            If r.Contact.Length > 0 Then y = Line(g, r.Contact, Theme.Print.Small, Theme.Print.Slate, left, inner, y, StringAlignment.Center)
             y += 6
-            Tracked(g, "ACKNOWLEDGMENT RECEIPT", Theme.Print.DocTitle, Theme.Ink, PageWidthPt / 2, y, 1.6F)
+            Tracked(g, "ACKNOWLEDGMENT RECEIPT", Theme.Print.DocTitle, Theme.Print.Ink, PageWidthPt / 2, y, 1.6F)
             y += Theme.Print.DocTitle.GetHeight(g) + 4
-            Rule(g, left, right, y, Theme.Ink, 0.8F)
+            Rule(g, left, right, y, Theme.Print.Ink, 0.8F)
             y += 6
 
             ' Details: two columns of label + value.
@@ -153,24 +153,24 @@ Namespace Printing
             Dim qtyRight = right - 118
             Dim priceRight = right - 60
             Dim descW = qtyRight - 30 - left
-            Text(g, "DESCRIPTION", Theme.Print.SmallBold, Theme.Slate, New RectangleF(left, y, descW, 10))
-            Text(g, "QTY", Theme.Print.SmallBold, Theme.Slate, New RectangleF(qtyRight - 30, y, 30, 10), StringAlignment.Far)
-            Text(g, "PRICE", Theme.Print.SmallBold, Theme.Slate, New RectangleF(priceRight - 56, y, 56, 10), StringAlignment.Far)
-            Text(g, "AMOUNT", Theme.Print.SmallBold, Theme.Slate, New RectangleF(right - 58, y, 58, 10), StringAlignment.Far)
+            Text(g, "DESCRIPTION", Theme.Print.SmallBold, Theme.Print.Slate, New RectangleF(left, y, descW, 10))
+            Text(g, "QTY", Theme.Print.SmallBold, Theme.Print.Slate, New RectangleF(qtyRight - 30, y, 30, 10), StringAlignment.Far)
+            Text(g, "PRICE", Theme.Print.SmallBold, Theme.Print.Slate, New RectangleF(priceRight - 56, y, 56, 10), StringAlignment.Far)
+            Text(g, "AMOUNT", Theme.Print.SmallBold, Theme.Print.Slate, New RectangleF(right - 58, y, 58, 10), StringAlignment.Far)
             y += 11
-            Rule(g, left, right, y, Theme.Silver, 0.5F)
+            Rule(g, left, right, y, Theme.Print.Silver, 0.5F)
             y += 4
             Dim itemH = 13.0F
             For Each l In r.Lines
-                Text(g, l.Description, Theme.Print.Body, Theme.Ink, New RectangleF(left, y, descW, itemH))
-                Text(g, l.Qty.ToString(CultureInfo.InvariantCulture), Theme.Print.Body, Theme.Ink, New RectangleF(qtyRight - 30, y, 30, itemH), StringAlignment.Far)
-                Text(g, Money.FormatPlain(l.UnitPrice), Theme.Print.Body, Theme.Ink, New RectangleF(priceRight - 56, y, 56, itemH), StringAlignment.Far)
-                Text(g, Money.FormatPlain(l.LineTotal), Theme.Print.Body, Theme.Ink, New RectangleF(right - 58, y, 58, itemH), StringAlignment.Far)
+                Text(g, l.Description, Theme.Print.Body, Theme.Print.Ink, New RectangleF(left, y, descW, itemH))
+                Text(g, l.Qty.ToString(CultureInfo.InvariantCulture), Theme.Print.Body, Theme.Print.Ink, New RectangleF(qtyRight - 30, y, 30, itemH), StringAlignment.Far)
+                Text(g, Money.FormatPlain(l.UnitPrice), Theme.Print.Body, Theme.Print.Ink, New RectangleF(priceRight - 56, y, 56, itemH), StringAlignment.Far)
+                Text(g, Money.FormatPlain(l.LineTotal), Theme.Print.Body, Theme.Print.Ink, New RectangleF(right - 58, y, 58, itemH), StringAlignment.Far)
                 y += itemH
                 If l.ItemType = ItemTypes.Package Then y = Inclusions(g, l.Inclusions, left + 6, descW + 30 - 6, y)
             Next
             y += 2
-            Rule(g, left, right, y, Theme.Silver, 0.5F)
+            Rule(g, left, right, y, Theme.Print.Silver, 0.5F)
             y += 5
 
             ' Totals on the right half.
@@ -181,7 +181,7 @@ Namespace Printing
                 Dim label = If(r.DiscountType = DiscountTypes.Percent, $"Discount ({r.DiscountValue:0.##}%)", "Discount")
                 y = Amount(g, label, "−" & Money.Format(r.DiscountAmount), tx, tw, y, Theme.Print.Body)
                 If r.DiscountReason.Length > 0 Then
-                    Text(g, "Reason: " & r.DiscountReason, Theme.Print.Small, Theme.Slate, New RectangleF(tx, y - 1, tw, 9))
+                    Text(g, "Reason: " & r.DiscountReason, Theme.Print.Small, Theme.Print.Slate, New RectangleF(tx, y - 1, tw, 9))
                     y += 9
                 End If
             End If
@@ -193,11 +193,11 @@ Namespace Printing
                 y = Amount(g, "Less: downpayment", "−" & Money.Format(r.Downpayment), tx, tw, y, Theme.Print.Body)
             End If
             y += 2
-            Rule(g, tx, right, y, Theme.Ink, 0.6F)
+            Rule(g, tx, right, y, Theme.Print.Ink, 0.6F)
             y += 4
             Dim totalH = Theme.Print.Total.GetHeight(g)
-            Text(g, "AMOUNT PAID", Theme.Print.SmallBold, Theme.Ink, New RectangleF(tx, y + (totalH - 9) / 2, tw / 2, 10))
-            Text(g, Money.Format(r.BalanceDue), Theme.Print.Total, Theme.Ink, New RectangleF(tx, y, tw, totalH), StringAlignment.Far)
+            Text(g, "AMOUNT PAID", Theme.Print.SmallBold, Theme.Print.Ink, New RectangleF(tx, y + (totalH - 9) / 2, tw / 2, 10))
+            Text(g, Money.Format(r.BalanceDue), Theme.Print.Total, Theme.Print.Ink, New RectangleF(tx, y, tw, totalH), StringAlignment.Far)
             y += totalH + 3
             y = Amount(g, "Paid via", PaymentMethods.Label(r.PaymentMethod), tx, tw, y, Theme.Print.Body)
             If r.PaymentMethod = PaymentMethods.Cash Then
@@ -207,9 +207,9 @@ Namespace Printing
 
             ' Terms of payment: the downpayment (amount, method, ref, date) and the balance (amount, method, ref).
             y += 3
-            Rule(g, left, right, y, Theme.Silver, 0.5F)
+            Rule(g, left, right, y, Theme.Print.Silver, 0.5F)
             y += 3
-            Text(g, "TERMS OF PAYMENT", Theme.Print.SmallBold, Theme.Slate, New RectangleF(left, y, inner, 10))
+            Text(g, "TERMS OF PAYMENT", Theme.Print.SmallBold, Theme.Print.Slate, New RectangleF(left, y, inner, 10))
             y += 10
             Dim dpTerms = "None"
             If r.Downpayment > 0D Then
@@ -226,24 +226,24 @@ Namespace Printing
                 Dim state = g.Save()
                 g.TranslateTransform(PageWidthPt / 2, pageHeight / 2)
                 g.RotateTransform(-28)
-                Using b As New SolidBrush(Color.FromArgb(70, Theme.Ink))
+                Using b As New SolidBrush(Color.FromArgb(70, Theme.Print.Ink))
                     Using sf As New StringFormat() With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center}
                         g.DrawString("VOID", Theme.Print.Stamp, b, New PointF(0, 0), sf)
                     End Using
                 End Using
                 g.Restore(state)
                 Dim voidedOn = If(r.VoidedAt.HasValue, r.VoidedAt.Value.ToString("MMM d, yyyy h:mm tt", PH), "")
-                Text(g, $"VOIDED {voidedOn}. Reason: {r.VoidReason}", Theme.Print.SmallBold, Theme.Ink, New RectangleF(left, y + 4, inner, 12))
+                Text(g, $"VOIDED {voidedOn}. Reason: {r.VoidReason}", Theme.Print.SmallBold, Theme.Print.Ink, New RectangleF(left, y + 4, inner, 12))
                 y += 16
             End If
 
             ' Footer, right under the totals (no gap down to a fixed page bottom).
             Dim fy = y + 6
-            Rule(g, left, left + 130, fy + 14, Theme.Ink, 0.5F)
-            Text(g, "Received by: " & r.CashierName, Theme.Print.Small, Theme.Slate, New RectangleF(left, fy + 16, 160, 9))
+            Rule(g, left, left + 130, fy + 14, Theme.Print.Ink, 0.5F)
+            Text(g, "Received by: " & r.CashierName, Theme.Print.Small, Theme.Print.Slate, New RectangleF(left, fy + 16, 160, 9))
             fy += 30
-            fy = Line(g, $"Thank you for choosing {r.BusinessName}!", Theme.Print.Small, Theme.Slate, left, inner, fy, StringAlignment.Center)
-            fy = Line(g, "This document is not valid as a BIR invoice.", Theme.Print.SmallBold, Theme.Ink, left, inner, fy + 1, StringAlignment.Center)
+            fy = Line(g, $"Thank you for choosing {r.BusinessName}!", Theme.Print.Small, Theme.Print.Slate, left, inner, fy, StringAlignment.Center)
+            fy = Line(g, "This document is not valid as a BIR invoice.", Theme.Print.SmallBold, Theme.Print.Ink, left, inner, fy + 1, StringAlignment.Center)
             Return fy
         End Function
 
@@ -268,7 +268,7 @@ Namespace Printing
             Using sf As New StringFormat() With {.Trimming = StringTrimming.EllipsisWord, .FormatFlags = StringFormatFlags.LineLimit}
                 Dim needed = g.MeasureString(text, Theme.Print.Small, New SizeF(width, lineH * 2 + 0.5F), sf).Height
                 Dim h = If(needed > lineH * 1.5F, lineH * 2, lineH)
-                Using b As New SolidBrush(Theme.Slate)
+                Using b As New SolidBrush(Theme.Print.Slate)
                     g.DrawString(text, Theme.Print.Small, b, New RectangleF(x, y - 1.5F, width, h + 0.5F), sf)
                 End Using
                 Return y + h + 1
@@ -278,21 +278,21 @@ Namespace Printing
         ''' <summary>One terms-of-payment row: label on the left, the details after it (one line, ellipsis if long).</summary>
         Private Shared Function Term(g As Graphics, label As String, value As String, x As Single, width As Single, y As Single) As Single
             Dim h = Theme.Print.Body.GetHeight(g) + 1
-            Text(g, label, Theme.Print.Small, Theme.Slate, New RectangleF(x, y + 1, 60, h))
-            Text(g, value, Theme.Print.Body, Theme.Ink, New RectangleF(x + 60, y, width - 60, h))
+            Text(g, label, Theme.Print.Small, Theme.Print.Slate, New RectangleF(x, y + 1, 60, h))
+            Text(g, value, Theme.Print.Body, Theme.Print.Ink, New RectangleF(x + 60, y, width - 60, h))
             Return y + h
         End Function
 
         Private Shared Sub Pair(g As Graphics, label As String, value As String, x As Single, width As Single, y As Single)
-            Text(g, label, Theme.Print.Small, Theme.Slate, New RectangleF(x, y + 1, 50, 10))
-            Text(g, value, Theme.Print.BodyBold, Theme.Ink, New RectangleF(x + 50, y, width - 50, 12))
+            Text(g, label, Theme.Print.Small, Theme.Print.Slate, New RectangleF(x, y + 1, 50, 10))
+            Text(g, value, Theme.Print.BodyBold, Theme.Print.Ink, New RectangleF(x + 50, y, width - 50, 12))
         End Sub
 
         Private Shared Function Amount(g As Graphics, label As String, value As String, x As Single, width As Single, y As Single, font As Font) As Single
             Dim h = font.GetHeight(g) + 1.5F
             Dim valueW = g.MeasureString(value, font).Width + 4
-            Text(g, label, Theme.Print.Body, Theme.Slate, New RectangleF(x, y, Math.Max(10, width - valueW - 4), h))
-            Text(g, value, font, Theme.Ink, New RectangleF(x, y, width, h), StringAlignment.Far)
+            Text(g, label, Theme.Print.Body, Theme.Print.Slate, New RectangleF(x, y, Math.Max(10, width - valueW - 4), h))
+            Text(g, value, font, Theme.Print.Ink, New RectangleF(x, y, width, h), StringAlignment.Far)
             Return y + h
         End Function
 

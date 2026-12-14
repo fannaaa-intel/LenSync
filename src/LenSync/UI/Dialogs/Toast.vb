@@ -220,9 +220,9 @@ Namespace UI.Dialogs
             Dim open = Easing.OutCubic(_openT)
             Dim glyph = Easing.Clamp(_openT * 1.6 - 0.6)
 
-            Gfx.DrawLensIcon(g, _iconCenter, _iconDiameter, IconFor(_kind), open, glyph, Theme.White, Theme.Dpi(1.75F))
+            Gfx.DrawLensIcon(g, _iconCenter, _iconDiameter, IconFor(_kind), open, glyph, Theme.Gold, Theme.Dpi(1.75F))
 
-            TextRenderer.DrawText(g, CaptionFor(_kind), Theme.Caption, _captionPoint, Theme.Silver,
+            TextRenderer.DrawText(g, CaptionFor(_kind), Theme.Caption, _captionPoint, Theme.OnInkMuted,
                                   TextFormatFlags.NoPrefix Or TextFormatFlags.SingleLine Or TextFormatFlags.NoPadding)
             TextRenderer.DrawText(g, _message, Theme.Body, _messageRect, Theme.White,
                                   TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix Or TextFormatFlags.TextBoxControl Or TextFormatFlags.EndEllipsis)
@@ -230,10 +230,10 @@ Namespace UI.Dialogs
             ' Time-left hairline along the bottom edge.
             Dim remaining = 1 - Math.Min(1, _lifeElapsedMs / Theme.ToastVisibleMs)
             Dim thick = Math.Max(1, Theme.Dpi(2))
-            Using b As New SolidBrush(Theme.Charcoal)
+            Using b As New SolidBrush(Theme.InkLine)
                 g.FillRectangle(b, 0, ClientSize.Height - thick, ClientSize.Width, thick)
             End Using
-            Using b As New SolidBrush(Theme.Slate)
+            Using b As New SolidBrush(Theme.Gold)
                 g.FillRectangle(b, 0, ClientSize.Height - thick, CInt(ClientSize.Width * remaining), thick)
             End Using
         End Sub

@@ -44,7 +44,7 @@ Namespace UI.Controls
                 End Using
             End Using
             Dim inset = Theme.Dpi(6.0F)
-            Using p As New Pen(Theme.Silver, Theme.Dpi(1.25F))
+            Using p As New Pen(Theme.Gold, Theme.Dpi(1.5F))
                 Gfx.DrawViewfinder(g, New RectangleF(inset, inset, Width - inset * 2 - 1, Height - inset * 2 - 1), Theme.Dpi(12.0F), p)
             End Using
 
@@ -69,7 +69,7 @@ Namespace UI.Controls
             End Using
             y += Theme.Dpi(8)
             Dim bigH = Theme.TitleSmall.Height
-            Gfx.DrawTracked(g, "BALANCE DUE", Theme.Caption, Theme.Slate, pad, y + (bigH - Theme.Caption.Height) \ 2, Theme.Dpi(2.0F))
+            Gfx.DrawTracked(g, "BALANCE DUE", Theme.Caption, Theme.GoldText, pad, y + (bigH - Theme.Caption.Height) \ 2, Theme.Dpi(2.0F))
             TextRenderer.DrawText(g, Money.Format(_totals.BalanceDue), Theme.TitleSmall, New Rectangle(pad, y, w, bigH), Theme.Ink,
                                   TextFormatFlags.Right Or TextFormatFlags.NoPrefix Or TextFormatFlags.SingleLine Or TextFormatFlags.NoPadding)
         End Sub

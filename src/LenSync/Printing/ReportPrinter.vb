@@ -88,7 +88,7 @@ Namespace Printing
                 AddTableHead(t, False)
                 If t.Rows.Count = 0 Then
                     Dim y0 = _y
-                    Ops.Add(Sub(g) Text(g, "No sales in this period.", Theme.Print.Body, Theme.Slate, New RectangleF(Side, y0, ContentW, RowH)))
+                    Ops.Add(Sub(g) Text(g, "No sales in this period.", Theme.Print.Body, Theme.Print.Slate, New RectangleF(Side, y0, ContentW, RowH)))
                     _y += RowH
                 End If
                 For i = 0 To t.Rows.Count - 1
@@ -99,7 +99,7 @@ Namespace Printing
                     Dim cells = t.Rows(i)
                     Dim muted = t.Muted(i)
                     Dim y0 = _y
-                    Ops.Add(Sub(g) DrawRow(g, t, cells, y0, If(muted, Theme.Silver, Theme.Ink), Theme.Print.Body))
+                    Ops.Add(Sub(g) DrawRow(g, t, cells, y0, If(muted, Theme.Print.Silver, Theme.Print.Ink), Theme.Print.Body))
                     _y += RowH
                 Next
                 If t.Totals IsNot Nothing Then
@@ -109,15 +109,15 @@ Namespace Printing
                     End If
                     Dim y0 = _y + 2
                     Ops.Add(Sub(g)
-                                Rule(g, Side, Side + ContentW, y0, Theme.Ink, 0.6F)
-                                DrawRow(g, t, t.Totals, y0 + 2, Theme.Ink, Theme.Print.BodyBold)
+                                Rule(g, Side, Side + ContentW, y0, Theme.Print.Ink, 0.6F)
+                                DrawRow(g, t, t.Totals, y0 + 2, Theme.Print.Ink, Theme.Print.BodyBold)
                             End Sub)
                     _y += RowH + 4
                 End If
                 If t.Note.Length > 0 Then
                     If _y + 12 > ContentBottom Then NewPage()
                     Dim y0 = _y + 2
-                    Ops.Add(Sub(g) Text(g, t.Note, Theme.Print.Small, Theme.Slate, New RectangleF(Side, y0, ContentW, 10)))
+                    Ops.Add(Sub(g) Text(g, t.Note, Theme.Print.Small, Theme.Print.Slate, New RectangleF(Side, y0, ContentW, 10)))
                     _y += 14
                 End If
                 _y += 14
@@ -132,13 +132,13 @@ Namespace Printing
             If t.Title.Length > 0 OrElse continued Then
                 Dim title = If(t.Title.Length > 0, t.Title, _data.Title) & If(continued, " (continued)", "")
                 Dim y0 = _y
-                Ops.Add(Sub(g) Text(g, title, Theme.Print.BodyBold, Theme.Ink, New RectangleF(Side, y0, ContentW, 14)))
+                Ops.Add(Sub(g) Text(g, title, Theme.Print.BodyBold, Theme.Print.Ink, New RectangleF(Side, y0, ContentW, 14)))
                 _y += 18
             End If
             Dim yh = _y
             Ops.Add(Sub(g)
-                        DrawRow(g, t, t.Columns.Select(Function(c) c.Header.ToUpperInvariant()).ToArray(), yh, Theme.Slate, Theme.Print.SmallBold)
-                        Rule(g, Side, Side + ContentW, yh + RowH - 2, Theme.Silver, 0.5F)
+                        DrawRow(g, t, t.Columns.Select(Function(c) c.Header.ToUpperInvariant()).ToArray(), yh, Theme.Print.Slate, Theme.Print.SmallBold)
+                        Rule(g, Side, Side + ContentW, yh + RowH - 2, Theme.Print.Silver, 0.5F)
                     End Sub)
             _y += RowH + 2
         End Sub
@@ -148,7 +148,7 @@ Namespace Printing
         Public Sub Render(g As Graphics, index As Integer)
             g.SmoothingMode = SmoothingMode.AntiAlias
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit
-            Using pen As New Pen(Theme.Silver, 0.8F)
+            Using pen As New Pen(Theme.Print.Silver, 0.8F)
                 Gfx.DrawViewfinder(g, New RectangleF(14, 14, PageWidthPt - 28, PageHeightPt - 28), 20, pen)
             End Using
             For Each op In _pages(index)
@@ -177,15 +177,15 @@ Namespace Printing
                 textX = Side + size.Width + 12
             End If
             Dim leftW = ContentW * 0.55F - (textX - Side)
-            Text(g, _data.BusinessName, Theme.Print.Studio, Theme.Ink, New RectangleF(textX, Top, leftW, 18))
-            If _data.Address.Length > 0 Then Text(g, _data.Address, Theme.Print.Small, Theme.Slate, New RectangleF(textX, Top + 19, leftW, 10))
-            If _data.Contact.Length > 0 Then Text(g, _data.Contact, Theme.Print.Small, Theme.Slate, New RectangleF(textX, Top + 29, leftW, 10))
+            Text(g, _data.BusinessName, Theme.Print.Studio, Theme.Print.Ink, New RectangleF(textX, Top, leftW, 18))
+            If _data.Address.Length > 0 Then Text(g, _data.Address, Theme.Print.Small, Theme.Print.Slate, New RectangleF(textX, Top + 19, leftW, 10))
+            If _data.Contact.Length > 0 Then Text(g, _data.Contact, Theme.Print.Small, Theme.Print.Slate, New RectangleF(textX, Top + 29, leftW, 10))
 
             Dim right = Side + ContentW
-            Tracked(g, (_data.Title & " report").ToUpperInvariant(), Theme.Print.DocTitle, Theme.Ink, right, Top + 2, 1.4F, StringAlignment.Far)
-            Text(g, ReportService.PeriodText(_data.DateFrom, _data.DateTo), Theme.Print.Body, Theme.Ink, New RectangleF(Side + ContentW * 0.4F, Top + 18, ContentW * 0.6F, 12), StringAlignment.Far)
-            Text(g, ReportTypes.Description(_data.Type), Theme.Print.Small, Theme.Slate, New RectangleF(Side + ContentW * 0.3F, Top + 31, ContentW * 0.7F, 10), StringAlignment.Far)
-            Rule(g, Side, right, Top + 54, Theme.Ink, 0.8F)
+            Tracked(g, (_data.Title & " report").ToUpperInvariant(), Theme.Print.DocTitle, Theme.Print.Ink, right, Top + 2, 1.4F, StringAlignment.Far)
+            Text(g, ReportService.PeriodText(_data.DateFrom, _data.DateTo), Theme.Print.Body, Theme.Print.Ink, New RectangleF(Side + ContentW * 0.4F, Top + 18, ContentW * 0.6F, 12), StringAlignment.Far)
+            Text(g, ReportTypes.Description(_data.Type), Theme.Print.Small, Theme.Print.Slate, New RectangleF(Side + ContentW * 0.3F, Top + 31, ContentW * 0.7F, 10), StringAlignment.Far)
+            Rule(g, Side, right, Top + 54, Theme.Print.Ink, 0.8F)
 
             ' Summary figures.
             Dim n = _data.Summary.Count
@@ -195,33 +195,33 @@ Namespace Printing
             Dim by = Top + 66
             For i = 0 To n - 1
                 Dim bx = Side + i * (boxW + gap)
-                Using p As New Pen(Theme.Mist, 0.8F)
+                Using p As New Pen(Theme.Print.Mist, 0.8F)
                     Using path = Gfx.RoundedRect(New RectangleF(bx, by, boxW, 46), 4)
                         g.DrawPath(p, path)
                     End Using
                 End Using
-                Text(g, _data.Summary(i).Key.ToUpperInvariant(), Theme.Print.SmallBold, Theme.Slate, New RectangleF(bx + 8, by + 7, boxW - 16, 10))
-                Text(g, _data.Summary(i).Value, Theme.Print.Total, Theme.Ink, New RectangleF(bx + 8, by + 20, boxW - 16, 18))
+                Text(g, _data.Summary(i).Key.ToUpperInvariant(), Theme.Print.SmallBold, Theme.Print.Slate, New RectangleF(bx + 8, by + 7, boxW - 16, 10))
+                Text(g, _data.Summary(i).Value, Theme.Print.Total, Theme.Print.Ink, New RectangleF(bx + 8, by + 20, boxW - 16, 18))
             Next
         End Sub
 
         Private Sub DrawContinuationHeader(g As Graphics)
             Text(g, $"{_data.BusinessName}  ·  {_data.Title}  ·  {ReportService.PeriodText(_data.DateFrom, _data.DateTo)}",
-                 Theme.Print.Small, Theme.Slate, New RectangleF(Side, Top, ContentW, 10))
-            Rule(g, Side, Side + ContentW, Top + 14, Theme.Silver, 0.5F)
+                 Theme.Print.Small, Theme.Print.Slate, New RectangleF(Side, Top, ContentW, 10))
+            Rule(g, Side, Side + ContentW, Top + 14, Theme.Print.Silver, 0.5F)
         End Sub
 
         Private Sub DrawSignature(g As Graphics, y As Single)
             ' Left: who prepared it. Right: the owner's signature (from Settings > Studio) over a line.
             Dim colW = 190.0F
             Dim lineY = y + 50
-            Rule(g, Side, Side + colW, lineY, Theme.Ink, 0.5F)
-            Text(g, If(_data.GeneratedBy.Length > 0, _data.GeneratedBy, Session.CurrentUser?.FullName), Theme.Print.Body, Theme.Ink, New RectangleF(Side, lineY - 14, colW, 12))
-            Text(g, "Prepared by", Theme.Print.Small, Theme.Slate, New RectangleF(Side, lineY + 2, colW, 10))
+            Rule(g, Side, Side + colW, lineY, Theme.Print.Ink, 0.5F)
+            Text(g, If(_data.GeneratedBy.Length > 0, _data.GeneratedBy, Session.CurrentUser?.FullName), Theme.Print.Body, Theme.Print.Ink, New RectangleF(Side, lineY - 14, colW, 12))
+            Text(g, "Prepared by", Theme.Print.Small, Theme.Print.Slate, New RectangleF(Side, lineY + 2, colW, 10))
             Dim rx = Side + ContentW - colW
             If _signature IsNot Nothing Then DrawSignatureImage(g, _signature, New RectangleF(rx + 10, y, colW - 20, lineY - 2 - y))
-            Rule(g, rx, rx + colW, lineY, Theme.Ink, 0.5F)
-            Text(g, "Owner's signature", Theme.Print.Small, Theme.Slate, New RectangleF(rx, lineY + 2, colW, 10), StringAlignment.Far)
+            Rule(g, rx, rx + colW, lineY, Theme.Print.Ink, 0.5F)
+            Text(g, "Owner's signature", Theme.Print.Small, Theme.Print.Slate, New RectangleF(rx, lineY + 2, colW, 10), StringAlignment.Far)
         End Sub
 
         ''' <summary>
@@ -240,7 +240,7 @@ Namespace Printing
         Private Sub DrawFooter(g As Graphics, index As Integer)
             Dim fy = PageHeightPt - BottomGap - FooterH
             Dim right = Side + ContentW
-            Rule(g, Side, right, fy, Theme.Ink, 0.8F)
+            Rule(g, Side, right, fy, Theme.Print.Ink, 0.8F)
             Dim issued = _data.IsIssued
             Dim at = If(_data.GeneratedAt.HasValue, _data.GeneratedAt.Value.ToString("MMM d, yyyy h:mm:ss tt", PH), "Not printed yet")
             Dim rows = {
@@ -249,19 +249,19 @@ Namespace Printing
                 Tuple.Create("Date and time", at)}
             For i = 0 To rows.Length - 1
                 Dim ry = fy + 8 + i * 13
-                Text(g, rows(i).Item1, Theme.Print.Small, Theme.Slate, New RectangleF(Side, ry + 1, 60, 10))
-                Text(g, rows(i).Item2, Theme.Print.Body, Theme.Ink, New RectangleF(Side + 62, ry, 180, 12))
+                Text(g, rows(i).Item1, Theme.Print.Small, Theme.Print.Slate, New RectangleF(Side, ry + 1, 60, 10))
+                Text(g, rows(i).Item2, Theme.Print.Body, Theme.Print.Ink, New RectangleF(Side + 62, ry, 180, 12))
             Next
-            Text(g, "REPORT NO.", Theme.Print.SmallBold, Theme.Slate, New RectangleF(right - 150, fy + 8, 150, 10), StringAlignment.Far)
+            Text(g, "REPORT NO.", Theme.Print.SmallBold, Theme.Print.Slate, New RectangleF(right - 150, fy + 8, 150, 10), StringAlignment.Far)
             If issued Then
-                Tracked(g, _data.ReportNo, Theme.Print.Total, Theme.Ink, right, fy + 19, 1.2F, StringAlignment.Far)
+                Tracked(g, _data.ReportNo, Theme.Print.Total, Theme.Print.Ink, right, fy + 19, 1.2F, StringAlignment.Far)
             Else
-                Text(g, "Given when printed", Theme.Print.BodyBold, Theme.Ink, New RectangleF(right - 150, fy + 20, 150, 12), StringAlignment.Far)
+                Text(g, "Given when printed", Theme.Print.BodyBold, Theme.Print.Ink, New RectangleF(right - 150, fy + 20, 150, 12), StringAlignment.Far)
             End If
             Dim by = PageHeightPt - BottomGap - 12
             Text(g, "Printed from LENSYNC. Every printout gets its own report no.",
-                 Theme.Print.Small, Theme.Slate, New RectangleF(Side, by, ContentW - 80, 10))
-            Text(g, $"Page {index + 1} of {_pages.Count}", Theme.Print.SmallBold, Theme.Ink, New RectangleF(right - 80, by, 80, 10), StringAlignment.Far)
+                 Theme.Print.Small, Theme.Print.Slate, New RectangleF(Side, by, ContentW - 80, 10))
+            Text(g, $"Page {index + 1} of {_pages.Count}", Theme.Print.SmallBold, Theme.Print.Ink, New RectangleF(right - 80, by, 80, 10), StringAlignment.Far)
         End Sub
 
         ' ================================================================ preview / print

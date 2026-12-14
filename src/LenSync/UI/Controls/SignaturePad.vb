@@ -118,7 +118,7 @@ Namespace UI.Controls
                                       Theme.Silver, TextFormatFlags.HorizontalCenter)
             End If
 
-            DrawStrokes(g, _strokes, InkWidth, Theme.Ink, 1.0F, PointF.Empty)
+            DrawStrokes(g, _strokes, InkWidth, Theme.Print.Ink, 1.0F, PointF.Empty)
         End Sub
 
         Private Shared Sub DrawStrokes(g As Graphics, strokes As IEnumerable(Of List(Of PointF)), width As Single, color As Color,
@@ -158,7 +158,7 @@ Namespace UI.Controls
             Using g = Graphics.FromImage(bmp)
                 Gfx.HighQuality(g)
                 g.Clear(Color.Transparent)
-                DrawStrokes(g, _strokes, InkWidth * scale, Theme.Ink, scale, New PointF(left, top))
+                DrawStrokes(g, _strokes, InkWidth * scale, Theme.Print.Ink, scale, New PointF(left, top))
             End Using
             Return bmp
         End Function

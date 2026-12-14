@@ -7,7 +7,7 @@ Imports System.Globalization
 Namespace UI.Controls
 
     ''' <summary>
-    ''' Themed date field: shows "Thu, Nov 12, 2026" with a calendar icon and opens a monochrome month calendar.
+    ''' Themed date field: shows "Thu, Nov 12, 2026" with a calendar icon and opens a month calendar.
     ''' Up/Down move one day without opening. Text = the formatted date (so Validator clears on change).
     ''' </summary>
     Public Class LsDatePicker
@@ -300,7 +300,7 @@ Namespace UI.Controls
                     End Using
                 End If
                 If d = Date.Today AndAlso Not isSel Then
-                    Using p As New Pen(Theme.Slate, Theme.Dpi(1.2F))
+                    Using p As New Pen(Theme.GoldDeep, Theme.Dpi(1.4F))
                         g.DrawEllipse(p, circle)
                     End Using
                 End If

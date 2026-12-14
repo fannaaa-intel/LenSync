@@ -244,9 +244,9 @@ Namespace UI.Dialogs
 
             Dim filled = _kind = DialogKind.Success
             Gfx.DrawLensIcon(g, _iconCenter, _iconDiameter, IconFor(_kind), open, _glyphT,
-                             If(filled, Theme.White, Theme.Ink), Theme.Dpi(2.25F), filled, Theme.Ink)
+                             If(filled, Theme.Gold, Theme.Ink), Theme.Dpi(2.25F), filled, Theme.Ink)
             If filled Then
-                ' The white ring would vanish on a white card; outline the disk in ink.
+                ' The gold ring is faint on a white card; outline the disk in navy.
                 Using pen As New Pen(Theme.Ink, Theme.Dpi(2.25F))
                     Dim r = _iconDiameter / 2
                     Dim sweep = CSng(360 * open)
@@ -254,7 +254,7 @@ Namespace UI.Dialogs
                 End Using
             End If
 
-            Gfx.DrawTracked(g, CaptionFor(_kind), Theme.Caption, Theme.Slate, w / 2.0F, _captionTop, Theme.Dpi(2.2F), StringAlignment.Center)
+            Gfx.DrawTracked(g, CaptionFor(_kind), Theme.Caption, Theme.GoldText, w / 2.0F, _captionTop, Theme.Dpi(2.2F), StringAlignment.Center)
 
             Const centered As TextFormatFlags = TextFormatFlags.HorizontalCenter Or TextFormatFlags.WordBreak Or
                                                 TextFormatFlags.NoPrefix Or TextFormatFlags.TextBoxControl
@@ -272,7 +272,7 @@ Namespace UI.Dialogs
                     g.FillRectangle(b, (w - trackW) \ 2, y, trackW, thick)
                 End Using
                 Dim remainW = CInt(trackW * _countdown)
-                Using b As New SolidBrush(Theme.Ink)
+                Using b As New SolidBrush(Theme.Gold)
                     g.FillRectangle(b, (w - remainW) \ 2, y, remainW, thick)
                 End Using
             End If

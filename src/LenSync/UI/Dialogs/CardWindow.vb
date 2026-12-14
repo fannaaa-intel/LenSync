@@ -188,7 +188,7 @@ Namespace UI.Dialogs
             g.Clear(Theme.White)
             Gfx.HighQuality(g)
             Dim inset = Theme.Dpi(14.0F)
-            Using pen As New Pen(If(StrongFrame, Theme.Ink, Theme.Silver), Theme.Dpi(If(StrongFrame, 2.0F, 1.5F)))
+            Using pen As New Pen(If(StrongFrame, Theme.Ink, Theme.Gold), Theme.Dpi(If(StrongFrame, 2.0F, 1.5F)))
                 pen.StartCap = LineCap.Square
                 pen.EndCap = LineCap.Square
                 Gfx.DrawViewfinder(g, New RectangleF(inset, inset, ClientSize.Width - inset * 2 - 1, ClientSize.Height - inset * 2 - 1),

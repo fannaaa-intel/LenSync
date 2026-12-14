@@ -151,8 +151,11 @@ Namespace UI.Controls
                                       TextFormatFlags.VerticalCenter Or TextFormatFlags.HorizontalCenter Or TextFormatFlags.NoPrefix Or TextFormatFlags.SingleLine)
             Next
             If _selected >= 0 Then
-                Using b As New SolidBrush(Theme.Ink)
-                    g.FillRectangle(b, _lineX, Height - Theme.Dpi(3.0F), _lineW, Theme.Dpi(3.0F))
+                Dim thick = Theme.Dpi(3.0F)
+                Using path = Gfx.RoundedRect(New RectangleF(_lineX, Height - thick, _lineW, thick), thick / 2)
+                    Using b As New SolidBrush(Theme.Gold)
+                        g.FillPath(b, path)
+                    End Using
                 End Using
                 If Focused AndAlso ShowFocusCues Then
                     Dim r = _bounds(_selected)

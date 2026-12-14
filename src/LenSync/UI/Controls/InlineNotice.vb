@@ -68,7 +68,7 @@ Namespace UI.Controls
             Gfx.HighQuality(g)
             Dim r As New RectangleF(0, 0, Width - 1, Height - 1)
             Using path = Gfx.RoundedRect(r, Theme.Dpi(CSng(Theme.RadiusSmall)))
-                Using b As New SolidBrush(Theme.Snow)
+                Using b As New SolidBrush(Theme.GoldWash)
                     g.FillPath(b, path)
                 End Using
             End Using
@@ -76,7 +76,7 @@ Namespace UI.Controls
             Dim barW = Theme.Dpi(If(strong, 4, 2))
             ' The edge bar grows from the middle as the notice appears.
             Dim barH = CInt((Height - Theme.Dpi(12)) * Easing.OutCubic(_t))
-            Using b As New SolidBrush(Theme.Ink)
+            Using b As New SolidBrush(Theme.Gold)
                 g.FillRectangle(b, 0, (Height - barH) \ 2, barW, barH)
             End Using
 

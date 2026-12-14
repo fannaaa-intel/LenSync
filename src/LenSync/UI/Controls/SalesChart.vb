@@ -250,7 +250,7 @@ Namespace UI.Controls
                 Dim s = Slot(i)
                 Dim bar = BarRect(i, values, max)
                 If bar.Height > 0 Then
-                    Dim color = If(current, Theme.Ink, If(i = active, Theme.Slate, Theme.Silver))
+                    Dim color = If(current, Theme.Gold, If(i = active, Theme.InkLift, Theme.Ink))
                     Using path = TopRounded(bar, Theme.Dpi(4.0F))
                         Using b As New SolidBrush(color)
                             g.FillPath(b, path)
@@ -260,7 +260,7 @@ Namespace UI.Controls
                     ' No sales: a flat stub on the baseline, so the bar still reads as "₱0".
                     Dim stub As New RectangleF(bar.X, Baseline - Theme.Dpi(3), bar.Width, Theme.Dpi(3))
                     Using path = Gfx.RoundedRect(stub, Theme.Dpi(1.5F))
-                        Using b As New SolidBrush(If(current, Theme.Slate, Theme.Mist))
+                        Using b As New SolidBrush(If(current, Theme.Gold, Theme.Mist))
                             g.FillPath(b, path)
                         End Using
                     End Using
@@ -282,7 +282,7 @@ Namespace UI.Controls
                 ' The current day/week/month sits inside viewfinder brackets (LENSYNC's motif).
                 If current Then
                     Dim fr As New RectangleF(s.X + Theme.Dpi(6), Theme.Dpi(3), s.Width - Theme.Dpi(12), Height - Theme.Dpi(4))
-                    Using p As New Pen(Theme.Silver, Theme.Dpi(1.2F))
+                    Using p As New Pen(Theme.GoldDeep, Theme.Dpi(1.2F))
                         Gfx.DrawViewfinder(g, fr, Theme.Dpi(7.0F), p)
                     End Using
                 End If

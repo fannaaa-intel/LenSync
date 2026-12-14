@@ -8,7 +8,7 @@ Imports System.Drawing.Drawing2D
 Namespace UI.Controls
 
     Public Enum ButtonVariant
-        ''' <summary>Ink fill, white text. One per screen/dialog: the main action.</summary>
+        ''' <summary>Gold fill, navy text. One per screen/dialog: the main action.</summary>
         Primary
         ''' <summary>White fill, silver outline. Safe/alternative actions.</summary>
         Secondary
@@ -17,7 +17,7 @@ Namespace UI.Controls
     End Enum
 
     ''' <summary>
-    ''' Flat rounded monochrome button with eased hover/press states. Implements IButtonControl so it works as a
+    ''' Flat rounded button with eased hover/press states. Implements IButtonControl so it works as a
     ''' form's AcceptButton/CancelButton, and Enter clicks whichever LsButton has focus.
     ''' </summary>
     <DefaultEvent("Click")>
@@ -189,8 +189,8 @@ Namespace UI.Controls
             Dim fore As Color
             Select Case _variant
                 Case ButtonVariant.Primary
-                    fill = If(_pressed, Theme.InkPressed, Theme.Blend(Theme.Ink, Theme.Charcoal, _hoverT))
-                    fore = Theme.White
+                    fill = If(_pressed, Theme.GoldPressed, Theme.Blend(Theme.Gold, Theme.GoldHover, _hoverT))
+                    fore = Theme.Ink
                 Case ButtonVariant.Secondary
                     fill = If(_pressed, Theme.MistPressed, Theme.Blend(Theme.White, Theme.SnowHover, _hoverT))
                     border = Theme.Blend(Theme.Silver, Theme.Slate, _hoverT)
@@ -209,7 +209,7 @@ Namespace UI.Controls
                 Using b As New SolidBrush(fill)
                     g.FillPath(b, path)
                 End Using
-                ' Keyboard focus: a heavier ink outline (secondary/ghost) or an inner white hairline (primary).
+                ' Keyboard focus: a heavier ink outline (secondary/ghost) or an inner navy hairline (primary).
                 Dim showFocus = Focused AndAlso Enabled
                 If showFocus AndAlso _variant <> ButtonVariant.Primary Then border = Theme.Ink
                 If border <> Color.Empty Then
@@ -221,7 +221,7 @@ Namespace UI.Controls
                     Dim inset = Theme.Dpi(3.0F)
                     Dim inner As New RectangleF(body.X + inset, body.Y + inset, body.Width - inset * 2, body.Height - inset * 2)
                     Using innerPath = Gfx.RoundedRect(inner, Math.Max(1.0F, radius - inset))
-                        Using p As New Pen(Color.FromArgb(150, Theme.White), 1.0F)
+                        Using p As New Pen(Color.FromArgb(170, Theme.Ink), 1.0F)
                             g.DrawPath(p, innerPath)
                         End Using
                     End Using

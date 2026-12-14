@@ -279,7 +279,7 @@ Namespace UI.Controls
                 End If
                 Dim isChosen = i = _chosen
                 If isChosen Then
-                    Using b As New SolidBrush(Theme.Ink)
+                    Using b As New SolidBrush(Theme.Gold)
                         g.FillRectangle(b, r.X, r.Y + Theme.Dpi(9), Theme.Dpi(3), r.Height - Theme.Dpi(18))
                     End Using
                 End If

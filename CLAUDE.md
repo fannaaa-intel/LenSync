@@ -202,13 +202,24 @@ CHECK constraints on statuses/methods/amounts. Status/method columns are `VARCHA
 
 ---
 
-## UI / Theme rules — minimalist monochrome
+## UI / Theme rules: navy, white and gold
 
-- **No color accents.** Only black, white and grays defined in `UI\Theme.vb`:
-  `Ink #111111` (sidebar, primary buttons) · `Charcoal #2B2B2B` · `Slate #6B6B6B` (secondary text) ·
-  `Silver #A3A3A3` (borders/disabled) · `Mist #E5E5E5` (dividers) · `Snow #F5F5F5` (page bg) · `White #FFFFFF` (cards)
-- Font: **Segoe UI** (body 10pt, labels 9pt, titles Segoe UI Semibold 16–20pt). One typeface only.
-- Flat controls, generous padding, rounded corners (6–8px) drawn with GDI+, subtle shadows on cards/dialogs.
+Since 2026-12-14 (user request) LENSYNC shares one look with the other two LenSync systems: `..\lensync-studio-sms`
+(`Kit\Theme.vb`, same token names and values) and `..\LenSyncAccounting` (`UiTheme.vb`, slightly darker navy/gold). Read those
+for their look only; never edit them from here.
+
+- Tokens in `UI\Theme.vb` (names are roles): `Ink #102A4C` (navy: headings, sidebar, selected segment/check, solid pill) ·
+  `Charcoal #243B5E` (body text) · `Slate #5A6B85` (secondary text) · `Silver #97A6BB` (borders/disabled) · `Mist #E1E7EF`
+  (dividers) · `Snow #F4F7FB` (page bg, table header) · `White` (cards) · `InkDeep/InkLift/InkLine/OnInkMuted` (on navy).
+- **Gold = focus:** primary button (gold fill, navy text), active sidebar item/tab, selected row bar, focused input halo, today's
+  bar in the chart, dialog brackets. Never a status, never plain `Gold` text on white: use `GoldText #8A6A12` for words,
+  `GoldDeep` for lines, `GoldWash` for notices and the "Balance" tile. No other hues (one exception: the close button's red).
+- Shared drawing: `Gfx.InkBrush` (navy gradient; fill BEFORE turning on anti-aliasing or the edges go see-through),
+  `Gfx.DrawGlow`, `Gfx.DrawGlass`, `Gfx.DrawField` (every input box), `Brand.DrawBadge` (logo on navy),
+  `StatTile.Surface` = Plain / Navy / Gold.
+- **Paper stays black and gray:** `Printing\*` and the signature pen use `Theme.Print.Ink/Slate/Silver/Mist`, not the screen
+  tokens (small text must stay sharp on black-only printers).- Font: **Segoe UI** (body 10pt, labels 9pt, titles Segoe UI Semibold 16–20pt). One typeface only.
+- Flat controls, generous padding, rounded corners (`RadiusSmall` 10 inputs/buttons, `Radius` 14 cards) drawn with GDI+, subtle shadows on cards/dialogs.
 - Meaning must never depend on color: use icons, weight, text and motion.
 - Never hard-code a color or font outside `Theme.vb`.
 - Keyboard friendly: logical TabIndex, Enter = primary action (with confirm for money actions), Esc = cancel/close.
@@ -222,7 +233,7 @@ CHECK constraints on statuses/methods/amounts. Status/method columns are `VARCHA
   - `LsDialog.Confirm(msg[, title], yesText, noText) As Boolean` — safe option focused by default
   - `Toast.Show(msg[, kind])` — non-blocking card that slides in bottom-right and fades out
   - `Validator.SetError(control, msg)` / `Validator.Clear(control)` / `Validator.ClearAll(container)` —
-    thick black underline + small message under the field + small shake; clears as soon as the user edits.
+    thick navy underline + small message under the field + small shake; clears as soon as the user edits.
 - Animations: fade + slide-in on open, fade-out on close, dimmed overlay behind modal dialogs,
   hover/press states on buttons. Use a WinForms `Timer` (~15ms) with easing; keep animations < 250ms.
   Enable `DoubleBuffered` to prevent flicker.

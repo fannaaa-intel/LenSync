@@ -1,6 +1,16 @@
 # LENSYNC (billing) database files
 
-**Latest version: 2026-12-11, migration 004.** The newest date folder is always the latest.
+## Latest: December 11, 2026, 9:15 AM (migration 004)
+
+| Newest first | Date and time | File |
+|---|---|---|
+| **004 (LATEST)** | **Dec 11, 2026, 9:15 AM** | `migrations/2026-12-11/004_admin-code.sql` |
+| 003 | Dec 11, 2026, 8:40 AM | `migrations/2026-12-11/003_billing-only.sql` |
+| 002 | Dec 11, 2026, 8:20 AM | `migrations/2026-12-11/002_terms-of-payment.sql` |
+| 001 | Nov 24, 2026, 8:06 AM | `migrations/2026-11-24/001_panel-revisions.sql` |
+| Full install | Dec 11, 2026, 9:15 AM (includes 001-004) | `full_install/2026-12-11/` |
+
+The newest date folder is always the latest; on the same date, the highest number is the latest.
 The navy/gold theme of 2026-12-14 changed no tables, so it needs no import.
 
 ```
@@ -74,7 +84,7 @@ usually corrupts the database.
 
 ## When the database changes (for developers)
 
-1. Add `migrations/<today, yyyy-mm-dd>/NNN_description.sql`. The number keeps counting up across folders.
+1. Add `migrations/<today, yyyy-mm-dd>/NNN_description.sql`. The number keeps counting up across folders. Add its date and time to the Latest table.
 2. Make the same change in `schema.sql` and `seed.sql`, and rename their folder to the same date. Keep only **one**
    `full_install` folder; older versions are in git.
 3. Update this file: the latest version, the folder list and the check above.

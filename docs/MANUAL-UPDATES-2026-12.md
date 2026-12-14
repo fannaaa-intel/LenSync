@@ -57,3 +57,8 @@ Every figure needs a new capture, because the type is larger now (item 18).
 | new: New user with Admin role + approval card | `ui-user-dialog-admin.png`, `ui-admin-code-dialog.png` (the email-code version: take by hand with Gmail set up) |
 | Fig. 7 Settings > Studio | `ui-settings-studio.png` |
 | new (optional): Keep editing / Discard confirm | `ui-confirm-discard.png` |
+
+## Navy, white and gold theme (2026-12-14)
+
+Every screen changed color (same layout, same steps), so **all screenshots in the manual must be retaken**. Where the text
+mentions a "black" button or sidebar, say "gold" (main button) and "navy" (sidebar). Printed receipts and reports did not change.

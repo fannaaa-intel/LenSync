@@ -218,7 +218,8 @@ for their look only; never edit them from here.
   `Gfx.DrawGlow`, `Gfx.DrawGlass`, `Gfx.DrawField` (every input box), `Brand.DrawBadge` (logo on navy),
   `StatTile.Surface` = Plain / Navy / Gold.
 - **Paper stays black and gray:** `Printing\*` and the signature pen use `Theme.Print.Ink/Slate/Silver/Mist`, not the screen
-  tokens (small text must stay sharp on black-only printers).- Font: **Segoe UI** (body 10pt, labels 9pt, titles Segoe UI Semibold 16–20pt). One typeface only.
+  tokens (small text must stay sharp on black-only printers).
+- Font: **Segoe UI** (body 11pt, labels 10pt, titles Segoe UI Semibold 18–24pt). One typeface only.
 - Flat controls, generous padding, rounded corners (`RadiusSmall` 10 inputs/buttons, `Radius` 14 cards) drawn with GDI+, subtle shadows on cards/dialogs.
 - Meaning must never depend on color: use icons, weight, text and motion.
 - Never hard-code a color or font outside `Theme.vb`.

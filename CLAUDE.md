@@ -34,7 +34,9 @@ Quality, security and ease of use matter as much as features.
 - Test harness (C# net48 console referencing LenSync.exe, App.config -> throwaway `lensync_test`): run UI scripts inside
   `Application.Run` and wait with `await Task.Delay`. `Application.DoEvents` loops lose the WinForms sync context, so code
   after `Await` resumes on the thread pool and animation timers started there never tick (a false "stuck animation").
-- Rebuild DB: `C:\xampp\mysql\bin\mysql.exe -u root --default-character-set=utf8mb4 -e "source database/schema.sql"` then the same with `seed.sql`.
+- Rebuild DB: `C:\xampp\mysql\bin\mysql.exe -u root --default-character-set=utf8mb4 -e "source database/full_install/2026-12-11/schema.sql"` then the same with `seed.sql`.
+- DB change = new `database/migrations/<today>/NNN_name.sql` + same change in schema/seed, rename the `full_install` date folder, update
+  `database/README.md` (version, list, check query).
 - DPI: app is system-DPI aware (`app.manifest`); forms are built in code with `AutoScaleMode.None`, so wrap every
   code-set pixel size in `Theme.Dpi()`. Fonts are in points and scale on their own. Client PCs may run at 150%.
 - UI API in place: `LsDialog`, `Toast`, `Validator` (`UI\Dialogs`), `LsButton` (`UI\Controls`, `Kind` = Primary/Secondary/Ghost),
@@ -79,8 +81,9 @@ C:\Projects\LenSync\
   CLAUDE.md
   LenSync.sln
   database\
-    schema.sql          -- full CREATE TABLE script (idempotent: DROP IF EXISTS / CREATE)
-    seed.sql            -- default admin, roles, permissions, sample packages, sample bookings
+    README.md           -- START HERE: latest version, what to import on a new / existing laptop, version check
+    full_install\<date>\ -- schema.sql + seed.sql for a NEW laptop (only one date folder is kept; ERASES lensync_db)
+    migrations\<date>\   -- NNN_name.sql for a laptop that already has data (keeps it); numbers run across folders
   docs\                 -- test cases, user manual, notes
   src\LenSync\
     App.config          -- connection string ONLY here (portability)
@@ -298,7 +301,7 @@ for their look only; never edit them from here.
   PagePreview zoom (user request): "−  Fit width  +" pill top-right (middle toggles Fit width / Whole page), 25–200% of
   real paper size, Ctrl+wheel (anchored at the mouse), Ctrl+Plus/Minus/0; zoomed in = drag or Shift+wheel to move.
 - [ ] **Phase 7 – Testing & handover:** test cases mapped to ISO 25010, fixes, installer, user manual
-  Panel revisions (2026-11-24; existing DBs: run `database/migrations/2026-11-24_panel-revisions.sql` once):
+  Panel revisions (2026-11-24; existing DBs: run `database/migrations/2026-11-24/001_panel-revisions.sql` once):
   1 cancel reason stored in closed_reason and shown as a Reason column (Bookings > Cancelled/Voided);
   2 tax (see rule 5; BillSummary, receipt, reports: Tax collected, Daily/Staff tax columns);
   3 compact receipt (footer follows the totals, page height = content); 4 void moved to Billing (`Billing.VoidBill`,
@@ -337,7 +340,7 @@ for their look only; never edit them from here.
   ADD_SERVICE; only void needs VOID_SALE. Open idea: rule for cancelling a booking that has a downpayment.
 - [x] **Phase 8 – Panel revisions (2026-12):** spec in `docs/REVISIONS-2026-12.md`
   - [x] Quick UI fixes (items 5, 15, 19: Billing header = booking no. in TitleLarge; PagePreview pill removed, "Ctrl + scroll to zoom" tag top-right; `LsDialog.ConfirmDiscard` = keep option primary/first/focused, used by Billing cancel, tab-leave, deactivate user/package, shoot-not-due)
-  - [x] Payments and receipt (items 9, 10, 12; existing DBs: run `database/migrations/2026-12_panel-revisions.sql`
+  - [x] Payments and receipt (items 9, 10, 12; existing DBs: run `database/migrations/2026-12-11/002_terms-of-payment.sql`
     once — later Phase 8 steps append to it). BillingDialog: Cash | E-Payment + provider, "Terms of payment" block
     (left column, grid shortened); receipt: inclusions under the package line (max 2 lines, current package text),
     "Paid via" = E-Payment label, TERMS OF PAYMENT block. Worst case (12 lines + inclusions + discount + logo) = 603 pt
@@ -347,7 +350,7 @@ for their look only; never edit them from here.
     old ones still print and count. Other item suggests past extras (`PriceItemRepository.PastExtras`: completed
     Other + old Addon lines, last price per description, loaded in `Billing.StartBill` as `BillStart.PastExtras`;
     ↓ / F4 or the "↓ n used before" hint opens a PopupList). By package report: Packages + "Other items" (all non-package lines).
-  - [x] Billing-only bookings (items 1-4, 6-8; existing DBs: run `database/migrations/2026-12-11_billing-only.sql` after
+  - [x] Billing-only bookings (items 1-4, 6-8; existing DBs: run `database/migrations/2026-12-11/003_billing-only.sql` after
     the other two migrations — all three are safe to re-run in order). Status `Approved` replaces `Unpaid`; `Pending`
     is the booking system's and every `BookingRepository` query leaves it out. `bookings.source` = Booking system / Walk-in.
     Screen status = `Booking.DisplayStatus` (Needs downpayment / Downpaid / Fully paid / Voided / Cancelled). Bookings tab:
@@ -365,7 +368,7 @@ for their look only; never edit them from here.
     its Print runs `CreateReportPage.PrintFromPreviewAsync` (rebuild + hash compare -> printer -> Issue -> print) and
     calls `dlg.ShowPrinter` after every ShowData (the old ReportPrinter is disposed). Report signatures follow the
     last table (new page only if they don't fit); the owner's signature scales up/down into its box, aspect kept.
-  - [x] Admin code and larger type (items 17, 18; existing DBs: run `database/migrations/2026-12-11_admin-code.sql`).
+  - [x] Admin code and larger type (items 17, 18; existing DBs: run `database/migrations/2026-12-11/004_admin-code.sql`).
     `password_resets.purpose` = PasswordReset / AdminGrant (every repository query and `MarkUsed` filter by it and by
     user). `UserAdmin.CreateUser/UpdateUser(..., approval)`: giving the Admin role needs `AdminApproval` (emailed code
     via `UserAdmin.RequestAdminCode`, or the Admin's password only after the code could not be sent on this PC; 5 wrong

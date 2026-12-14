@@ -1,6 +1,7 @@
 -- =====================================================================================================
+-- VERSION 2026-12-11 (goes with the schema.sql in the same folder).
 -- LENSYNC seed data (DEVELOPMENT). Run right after schema.sql:
---   mysql -u root --default-character-set=utf8mb4 -e "source database/seed.sql"
+--   mysql -u root --default-character-set=utf8mb4 -e "source database/full_install/2026-12-11/seed.sql"
 -- Default login: admin / Admin@123 (must change on first login).
 -- =====================================================================================================
 

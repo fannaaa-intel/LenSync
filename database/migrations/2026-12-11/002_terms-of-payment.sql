@@ -4,11 +4,11 @@
 -- Safe to run again (IF NOT EXISTS / only fills empty values).
 --
 --   C:\xampp\mysql\bin\mysql.exe -u root --default-character-set=utf8mb4 lensync_db
---       -e "source database/migrations/2026-12_panel-revisions.sql"
+--       -e "source database/migrations/2026-12-11/002_terms-of-payment.sql"
 --
 -- Item 10 (Terms of payment): bookings.downpayment_at = when the downpayment was recorded. Existing
 -- downpayments were taken when the booking was saved, so they get the booking's created_at.
--- Billing-only bookings (items 1-4, 6-8) are in 2026-12-11_billing-only.sql: run it after this file.
+-- Billing-only bookings (items 1-4, 6-8) are in 003_billing-only.sql: run it after this file.
 -- =====================================================================================================
 
 USE lensync_db;

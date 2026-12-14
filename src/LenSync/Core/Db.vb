@@ -201,7 +201,7 @@ Namespace Core
                 Case 1045
                     Return "The database refused the login. Please check the connection settings in App.config."
                 Case 1049
-                    Return "The LENSYNC database (lensync_db) was not found. Please import database\schema.sql first."
+                    Return "The LENSYNC database (lensync_db) was not found. Import schema.sql, then seed.sql, from the newest folder in database\full_install (see database\README.md)."
                 Case 1062
                     Return "That record already exists."
                 Case 1205, 1213

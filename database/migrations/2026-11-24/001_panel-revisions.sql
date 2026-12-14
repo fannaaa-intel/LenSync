@@ -3,7 +3,7 @@
 -- A fresh install does not need this: schema.sql + seed.sql already contain these changes.
 --
 --   C:\xampp\mysql\bin\mysql.exe -u root --default-character-set=utf8mb4 lensync_db
---       -e "source database/migrations/2026-11-24_panel-revisions.sql"
+--       -e "source database/migrations/2026-11-24/001_panel-revisions.sql"
 --
 -- 1. Bookings: new status 'Voided' (bill voided in Billing before payment) and closed_reason/by/at for
 --    cancelled and voided bookings (the reason is required).
@@ -21,7 +21,7 @@ ALTER TABLE bookings
     ADD COLUMN IF NOT EXISTS closed_at     DATETIME     NULL AFTER closed_by;
 
 ALTER TABLE bookings DROP CONSTRAINT IF EXISTS ck_bookings_status;
--- 'Approved' is accepted too so this file can run again after 2026-12-11_billing-only.sql (which tightens the check).
+-- 'Approved' is accepted too so this file can run again after 003_billing-only.sql (which tightens the check).
 ALTER TABLE bookings ADD CONSTRAINT ck_bookings_status CHECK (status IN ('Pending', 'Unpaid', 'Approved', 'Paid', 'Cancelled', 'Voided'));
 ALTER TABLE bookings DROP FOREIGN KEY IF EXISTS fk_bookings_closer;
 ALTER TABLE bookings ADD CONSTRAINT fk_bookings_closer FOREIGN KEY (closed_by) REFERENCES users (id);

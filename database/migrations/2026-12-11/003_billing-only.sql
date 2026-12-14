@@ -1,10 +1,10 @@
 -- =====================================================================================================
 -- LENSYNC - upgrade an existing lensync_db to billing-only bookings (Phase 8, December 2026).
 -- A fresh install does not need this: schema.sql + seed.sql already contain these changes.
--- Run AFTER 2026-11-24_panel-revisions.sql and 2026-12_panel-revisions.sql. Safe to run again; keeps all data.
+-- Run AFTER 001_panel-revisions.sql and 002_terms-of-payment.sql. Safe to run again; keeps all data.
 --
 --   C:\xampp\mysql\bin\mysql.exe -u root --default-character-set=utf8mb4 lensync_db
---       -e "source database/migrations/2026-12-11_billing-only.sql"
+--       -e "source database/migrations/2026-12-11/003_billing-only.sql"
 --
 -- Items 1 and 3 of docs/REVISIONS-2026-12.md:
 -- 1. Status 'Approved' (ready to bill) replaces 'Unpaid'. Existing Unpaid rows become Approved.

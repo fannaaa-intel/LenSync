@@ -1,7 +1,8 @@
 -- =====================================================================================================
 -- LENSYNC - Billing and Payment System for Photography Studios in Aparri
+-- VERSION 2026-12-11 (includes migrations 001-004). Which file to import: see database/README.md
 -- Full schema. IDEMPOTENT: drops and recreates every table (all data is lost). Run seed.sql afterwards.
---   mysql -u root --default-character-set=utf8mb4 -e "source database/schema.sql"
+--   mysql -u root --default-character-set=utf8mb4 -e "source database/full_install/2026-12-11/schema.sql"
 -- Conventions: lowercase_snake_case, INT AUTO_INCREMENT ids, InnoDB, utf8mb4_unicode_ci,
 --              money DECIMAL(12,2), soft delete via is_active, created_at/updated_at on every table.
 -- =====================================================================================================

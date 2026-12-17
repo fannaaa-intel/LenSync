@@ -334,7 +334,7 @@ for their look only; never edit them from here.
   Login redesign (2026-12-07, user request): LoginForm now follows the LenSyncAccounting login layout (repo
   ..\LenSyncAccounting, frmLogin) in monochrome: ink-gradient brand panel (logo lockup + date, headline, 3 feature
   rows, frosted studio card with the studio logo from settings), soft fields (`LsTextBox.Soft`), "Forgot password?"
-  link under the password, no sign-up/remember-me (admin creates accounts). The user's shutter logo (has an orange arc,
+  link under the password, no sign-up/remember-me (admin creates accounts). The user's shutter logo (navy and gold, replaced 2026-12-17,
   kept as the brand image) is embedded: `Assets\lensync-logo.png` + `Assets\lensync.ico` (exe/window icon) via `UI\Brand`.
   Cashier = POS (confirmed with the user): bookings (new/edit/cancel with reason) + billing + payment + receipt, all under
   ADD_SERVICE; only void needs VOID_SALE. Open idea: rule for cancelling a booking that has a downpayment.

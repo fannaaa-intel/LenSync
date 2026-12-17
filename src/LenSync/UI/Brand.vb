@@ -22,7 +22,7 @@ Namespace UI
         Private Sub New()
         End Sub
 
-        ''' <summary>The shutter logo (256 px, transparent). Nothing if the resource is missing.</summary>
+        ''' <summary>The shutter logo (512 px, navy and gold, transparent). Nothing if the resource is missing.</summary>
         Public Shared ReadOnly Property Logo As Image
             Get
                 EnsureLoaded()

@@ -54,7 +54,15 @@ Namespace Modules
 
             Dim cx = card.X + card.Width / 2.0F
             Dim y = card.Y + Theme.Dpi(40)
-            Gfx.DrawBrandMark(g, New RectangleF(cx - Theme.Dpi(22), y, Theme.Dpi(44), Theme.Dpi(44)), Theme.Ink, Theme.Dpi(1.75F))
+            Dim markRect As New Rectangle(CInt(cx) - Theme.Dpi(22), y, Theme.Dpi(44), Theme.Dpi(44))
+            If Brand.Logo IsNot Nothing Then
+                Dim mode = g.InterpolationMode
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic
+                g.DrawImage(Brand.Logo, markRect)
+                g.InterpolationMode = mode
+            Else
+                Gfx.DrawBrandMark(g, markRect, Theme.Ink, Theme.Dpi(1.75F))
+            End If
             y += Theme.Dpi(62)
             Gfx.DrawTracked(g, _caption.ToUpperInvariant(), Theme.Caption, Theme.Slate, cx, y, Theme.Dpi(2.2F), StringAlignment.Center)
             y += Theme.Caption.Height + Theme.Dpi(8)

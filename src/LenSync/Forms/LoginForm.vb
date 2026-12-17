@@ -672,22 +672,27 @@ Public Class LoginForm
                                   Fade(Theme.OnInkMuted, p), flags)
         End Sub
 
-        ''' <summary>Studio logo (or the lens mark), name and address in a frosted card.</summary>
+        ''' <summary>Studio logo (or the LenSync logo), name and address in a frosted card.</summary>
         Private Sub DrawStudioCard(g As Graphics, r As Rectangle, p As Single)
             Gfx.DrawGlass(g, r, Theme.Dpi(16.0F), p)
             Dim inner = Theme.Dpi(14)
             Dim logoS = r.Height - inner * 2
             Dim logoRect As New Rectangle(r.X + inner, r.Y + inner, logoS, logoS)
-            If _logo IsNot Nothing Then
+            ' The studio's uploaded logo wins; without one the card shows the LenSync brand mark.
+            Dim img = If(_logo, Brand.Logo)
+            If img IsNot Nothing Then
                 Using path = Gfx.RoundedRect(New RectangleF(logoRect.X, logoRect.Y, logoS, logoS), Theme.Dpi(10.0F))
                     Using b As New SolidBrush(Fade(Theme.White, p))
                         g.FillPath(b, path)
                     End Using
                 End Using
                 Dim fit = logoS - Theme.Dpi(8)
-                Dim scale = Math.Min(fit / CSng(_logo.Width), fit / CSng(_logo.Height))
-                Dim lw = CInt(_logo.Width * scale), lh = CInt(_logo.Height * scale)
-                Gfx.DrawFaded(g, _logo, New Rectangle(logoRect.X + (logoS - lw) \ 2, logoRect.Y + (logoS - lh) \ 2, lw, lh), p)
+                Dim scale = Math.Min(fit / CSng(img.Width), fit / CSng(img.Height))
+                Dim lw = CInt(img.Width * scale), lh = CInt(img.Height * scale)
+                Dim mode = g.InterpolationMode
+                g.InterpolationMode = Drawing2D.InterpolationMode.HighQualityBicubic
+                Gfx.DrawFaded(g, img, New Rectangle(logoRect.X + (logoS - lw) \ 2, logoRect.Y + (logoS - lh) \ 2, lw, lh), p)
+                g.InterpolationMode = mode
             Else
                 Gfx.DrawGlass(g, logoRect, Theme.Dpi(10.0F), p)
                 Dim m = logoS * 0.56F

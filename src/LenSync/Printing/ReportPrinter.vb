@@ -44,7 +44,7 @@ Namespace Printing
 
         Public Sub New(data As ReportData)
             _data = data
-            _logo = LoadImage(data.LogoPath)
+            _logo = LoadLogo(data.LogoPath)
             _signature = LoadImage(data.SignaturePath)
             Paginate()
         End Sub

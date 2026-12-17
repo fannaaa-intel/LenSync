@@ -69,6 +69,17 @@ Namespace Printing
             End Try
         End Function
 
+        ''' <summary>
+        ''' The studio's uploaded logo, or a copy of the LenSync logo when none is set (the caller disposes it).
+        ''' Nothing only if neither can be loaded.
+        ''' </summary>
+        Public Shared Function LoadLogo(path As String) As Image
+            Dim studio = LoadImage(path)
+            If studio IsNot Nothing Then Return studio
+            Dim brandLogo = UI.Brand.Logo
+            Return If(brandLogo Is Nothing, Nothing, New Bitmap(brandLogo))
+        End Function
+
         ''' <summary>Fits <paramref name="img"/> inside maxW x maxH (points) at (x, y); returns the drawn size.</summary>
         Public Shared Function DrawFitted(g As Graphics, img As Image, x As Single, y As Single, maxW As Single, maxH As Single,
                                           Optional alignRight As Boolean = False) As SizeF

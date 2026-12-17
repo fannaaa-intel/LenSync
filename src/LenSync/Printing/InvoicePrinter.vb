@@ -112,7 +112,7 @@ Namespace Printing
 
             ' Studio header.
             Dim y = 20.0F
-            Dim logo = LoadImage(r.LogoPath)
+            Dim logo = LoadLogo(r.LogoPath)
             If logo IsNot Nothing Then
                 Using logo
                     Dim scale = Math.Min(100.0F / logo.Width, 34.0F / logo.Height)

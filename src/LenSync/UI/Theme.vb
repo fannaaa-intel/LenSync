@@ -51,6 +51,10 @@ Namespace UI
         Public Shared ReadOnly OnInkMuted As Color = ColorTranslator.FromHtml("#A9BCD6") ' secondary text on navy (7.4:1)
         Public Shared ReadOnly GlassOnInk As Color = Color.FromArgb(20, Color.White)
         Public Shared ReadOnly GlassBorderOnInk As Color = Color.FromArgb(44, Color.White)
+        ' Window buttons drawn on navy (the sign-in screen), and the soft shadow under its white card.
+        Public Shared ReadOnly GlassHoverOnInk As Color = Color.FromArgb(30, Color.White)
+        Public Shared ReadOnly GlassPressedOnInk As Color = Color.FromArgb(52, Color.White)
+        Public Shared ReadOnly CardShadowOnInk As Color = Color.FromArgb(6, 14, 28)
         ' Window close button: the one hue besides navy and gold (agreed with the owner 2026-12-10). It is the Windows-standard
         ' close cue; meaning still comes from the X glyph, the color only confirms it.
         Public Shared ReadOnly CloseHover As Color = ColorTranslator.FromHtml("#E81123")
@@ -80,6 +84,8 @@ Namespace UI
         Public Shared ReadOnly Button As New Font(FontFamilySemibold, 10.5F, FontStyle.Regular)
         ''' <summary>Sign-in screen headline only (the brand panel's hero text); screens and dialogs use the Title fonts.</summary>
         Public Shared ReadOnly Display As New Font(FontFamilySemibold, 26.0F, FontStyle.Regular)
+        ''' <summary>Sign-in screen headline on a wide window (steps down to Display when the column is narrow).</summary>
+        Public Shared ReadOnly Hero As New Font(FontFamilySemibold, 34.0F, FontStyle.Regular)
         ''' <summary>
         ''' Window-button glyphs (minimize / maximize / restore / close) from the Windows icon font: Segoe Fluent Icons
         ''' on Windows 11, Segoe MDL2 Assets on Windows 10. 7.5 pt = the 10 px glyph Windows itself uses at 100%.

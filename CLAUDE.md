@@ -67,8 +67,8 @@ Quality, security and ease of use matter as much as features.
   Win11 corners, "Are you sure you want to exit?" in OnFormClosing unless `IsLogoutClose`). Window buttons =
   `UI\Controls\WindowButtons` at the right end of MainForm's header; header + sidebar brand row call `CaptionMouseDown`.
   All Win32 lives in `UI\Native.vb`. The close-hover red (`Theme.CloseHover/ClosePressed`) is the one agreed hue.
-  LoginForm is a BorderlessWindow too: fixed 1100x700 centered (`CanMaximize`/`CanResize` = False, so only minimize
-  and close; `ConfirmOnExit` = False), empty brand/form space drags it. Regression closes MainForm with
+  LoginForm is a BorderlessWindow too: opens maximized (restore = 1100x700 centered, min 900x600; `ConfirmOnExit` = False),
+  its top bar drags it, `WindowButtons.OnDark` = light glyphs on navy. Regression closes MainForm with
   `bot.Expect(... "Exit LENSYNC" ...)`. DrawToBitmap draws overlapping siblings in the wrong z-order (the login's
   window buttons vanish in it): capture such screens with PrintWindow.
 
@@ -331,10 +331,14 @@ for their look only; never edit them from here.
   (UI\Controls\SignaturePad: mouse/touch/pen strokes, Undo/Clear/Ctrl+Z, ToImage = transparent PNG cropped to the ink).
   The drawing goes to a temp "signature-drawn-*.png" and is saved by StudioAdmin.SaveStudio like an upload (audit
   "e-signature drawn on screen"); ReportPrinter already prints it above "Owner's signature".
-  Login redesign (2026-12-07, user request): LoginForm now follows the LenSyncAccounting login layout (repo
-  ..\LenSyncAccounting, frmLogin) in monochrome: ink-gradient brand panel (logo lockup + date, headline, 3 feature
-  rows, frosted studio card with the studio logo from settings), soft fields (`LsTextBox.Soft`), "Forgot password?"
-  link under the password, no sign-up/remember-me (admin creates accounts). The user's shutter logo (navy and gold, replaced 2026-12-17,
+  Login redesign 2 (2026-12-21, user request: full screen, web-page look, minimalist but dynamic, no ripple, no
+  database status, the SAME layout in all three LenSync systems — LenSyncAccounting frmLogin and lensync-studio-sms
+  LoginForm were rebuilt to match with their own kits): one navy stage (`LoginForm.LoginStage`) = top bar (logo,
+  LENSYNC, live date/time, window buttons), hero left (eyebrow, 2-line headline white/gold, tagline, 3 glass chips),
+  white card right (`LoginCard`: studio logo/name/address, Welcome back, fields, Forgot password, gold `LoginButton`
+  with sliding arrow + bouncing dots while busy), footer line. Soft out-of-focus lights drift upwards (sprites drawn
+  straight onto the window over a cached scene bitmap, ~8% of one core idle); pieces fade in, card rises. Narrow
+  (<1000px) = card only; short = studio row hidden. No sign-up/remember-me (admin creates accounts). The user's shutter logo (navy and gold, replaced 2026-12-17,
   kept as the brand image) is embedded: `Assets\lensync-logo.png` + `Assets\lensync.ico` (exe/window icon) via `UI\Brand`.
   Cashier = POS (confirmed with the user): bookings (new/edit/cancel with reason) + billing + payment + receipt, all under
   ADD_SERVICE; only void needs VOID_SALE. Open idea: rule for cancelling a booking that has a downpayment.

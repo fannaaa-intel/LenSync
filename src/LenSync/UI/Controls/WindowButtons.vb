@@ -44,6 +44,19 @@ Namespace UI.Controls
             UpdateMaximizeGlyph()
         End Sub
 
+        ''' <summary>True on a navy surface (the sign-in screen): light glyphs and a translucent hover.</summary>
+        Public Property OnDark As Boolean
+            Get
+                Return _close.OnDark
+            End Get
+            Set(value As Boolean)
+                For Each b In {_min, _max, _close}
+                    b.OnDark = value
+                Next
+                BackColor = If(value, Color.Transparent, Theme.White)
+            End Set
+        End Property
+
         Public ReadOnly Property MinimizeButton As Control
             Get
                 Return _min
@@ -169,6 +182,18 @@ Namespace UI.Controls
             End Set
         End Property
 
+        ''' <summary>Drawn on navy: light glyph, translucent white hover / press.</summary>
+        Public Property OnDark As Boolean
+            Get
+                Return _onDark
+            End Get
+            Set(value As Boolean)
+                _onDark = value
+                Invalidate()
+            End Set
+        End Property
+        Private _onDark As Boolean
+
         ''' <summary>Hover/press state, also settable by the harness for screenshots.</summary>
         Public Sub SetVisualState(hover As Boolean, pressed As Boolean)
             _hover = hover
@@ -218,7 +243,7 @@ Namespace UI.Controls
             MyBase.OnPaint(e)
             Dim g = e.Graphics
             Dim fill = Color.Empty
-            Dim ink = Theme.Charcoal
+            Dim ink = If(_onDark, Theme.OnInkMuted, Theme.Charcoal)
             If _kind = CaptionButtonKind.Close Then
                 If _pressed Then
                     fill = Theme.ClosePressed
@@ -227,10 +252,11 @@ Namespace UI.Controls
                 End If
                 If Not fill.IsEmpty Then ink = Theme.White
             ElseIf _pressed Then
-                fill = Theme.MistPressed
+                fill = If(_onDark, Theme.GlassPressedOnInk, Theme.MistPressed)
             ElseIf _hover Then
-                fill = Theme.SnowHover
+                fill = If(_onDark, Theme.GlassHoverOnInk, Theme.SnowHover)
             End If
+            If _onDark AndAlso Not fill.IsEmpty Then ink = Theme.White
             If Not fill.IsEmpty Then
                 Using b As New SolidBrush(fill)
                     g.FillRectangle(b, ClientRectangle)

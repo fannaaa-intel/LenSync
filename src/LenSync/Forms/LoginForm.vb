@@ -24,6 +24,9 @@ Public Class LoginForm
 
     Private Const CardWidth As Integer = 440
     Private Const CardPad As Integer = 40
+    Private Const CardMargin As Integer = 12     ' least room kept between the card and the top bar / footer line
+    Private Const NoticeHeight As Integer = 50
+    Private Const NoticeGap As Integer = 14
 
     Private ReadOnly _stage As New LoginStage()
     Private ReadOnly _card As New LoginCard()
@@ -152,26 +155,30 @@ Public Class LoginForm
         If _stage Is Nothing Then Return
         _stage.Bounds = ClientRectangle
         _windowButtons.Location = New Point(_stage.Width - _windowButtons.Width, 0)
-        ' On a short window the studio row gives way first, so the form itself always fits.
-        Dim avail = _stage.Height - Theme.Dpi(LoginStage.BarHeight) - Theme.Dpi(LoginStage.FooterHeight)
-        If LayoutCard(True) > avail Then LayoutCard(False)
+        ' The card must fit between the top bar and the footer WITH an error notice open (the notice adds a slot below
+        ' the fields). On a short window the spacing tightens first, then the studio row gives way.
+        Dim avail = _stage.Height - Theme.Dpi(LoginStage.BarHeight) - Theme.Dpi(LoginStage.FooterHeight) - Theme.Dpi(CardMargin) * 2
+        Dim fullSlot = Theme.Dpi(NoticeHeight + NoticeGap)
+        If LayoutCard(True, False) + fullSlot > avail AndAlso LayoutCard(True, True) + fullSlot > avail Then LayoutCard(False, True)
         LayoutStage()
     End Sub
 
     ''' <summary>Positions the card's controls; returns the card's resting height (without the notice slot).</summary>
-    Private Function LayoutCard(showStudio As Boolean) As Integer
+    Private Function LayoutCard(showStudio As Boolean, compact As Boolean) As Integer
         Dim pad = Theme.Dpi(CardPad)
         Dim fw = Theme.Dpi(CardWidth) - pad * 2
-        Dim y = pad
+        ' Compact = less air above/below and between the blocks (short windows); the fields themselves keep their size.
+        Dim vPad = If(compact, Theme.Dpi(28), pad)
+        Dim y = vPad
         _card.ShowStudio = showStudio
         _card.StudioTop = y
-        If showStudio Then y += Theme.Dpi(LoginCard.StudioRow) + Theme.Dpi(30)
+        If showStudio Then y += Theme.Dpi(LoginCard.StudioRow) + Theme.Dpi(If(compact, 18, 30))
         _card.HeadingTop = y
         y += Theme.TitleLarge.Height + Theme.Dpi(2)
         _card.SubtitleTop = y
         _card.SubtitleHeight = TextRenderer.MeasureText(LoginCard.Subtitle, Theme.Body, New Size(fw, 0),
                                                         TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix Or TextFormatFlags.NoPadding).Height
-        y += _card.SubtitleHeight + Theme.Dpi(28)
+        y += _card.SubtitleHeight + Theme.Dpi(If(compact, 18, 28))
 
         Dim labelH = Theme.LabelBold.Height + Theme.Dpi(4)
         Dim fieldH = Theme.Dpi(46)
@@ -187,17 +194,17 @@ Public Class LoginForm
         y = Math.Max(_txtPass.Bottom + errorRoom, _lnkForgot.Bottom) + Theme.Dpi(14)
 
         ' The notice opens a slot only while it is shown; the button glides down/up as the slot grows/shrinks.
-        Dim noticeH = Theme.Dpi(50)
-        Dim slot = CInt((noticeH + Theme.Dpi(14)) * Easing.OutCubic(_noticeSlot))
+        Dim noticeH = Theme.Dpi(NoticeHeight)
+        Dim slot = CInt(Theme.Dpi(NoticeHeight + NoticeGap) * Easing.OutCubic(_noticeSlot))
         _notice.Bounds = New Rectangle(pad, y, fw, Math.Max(1, Math.Min(noticeH, slot)))
         y += slot
         _btnLogIn.Bounds = New Rectangle(pad, y, fw, _btnLogIn.Height)
-        y = _btnLogIn.Bottom + Theme.Dpi(24)
+        y = _btnLogIn.Bottom + Theme.Dpi(If(compact, 16, 24))
         _card.DividerTop = y
-        y += Theme.Dpi(18)
+        y += Theme.Dpi(If(compact, 12, 18))
         Dim hintH = Theme.Hint.Height + Theme.Dpi(4)
         _lblNoAccount.Bounds = New Rectangle(pad, y, fw, hintH)
-        y = _lblNoAccount.Bottom + pad - Theme.Dpi(6)
+        y = _lblNoAccount.Bottom + vPad - Theme.Dpi(6)
 
         _card.Size = New Size(Theme.Dpi(CardWidth), y)
         _card.Invalidate()
@@ -210,7 +217,7 @@ Public Class LoginForm
         Dim h = _stage.Height
         Dim side = If(w < Theme.Dpi(1100), Theme.Dpi(40), Theme.Dpi(64))
         Dim cw = _card.Width
-        Dim slot = CInt((Theme.Dpi(50) + Theme.Dpi(14)) * Easing.OutCubic(_noticeSlot))
+        Dim slot = CInt(Theme.Dpi(NoticeHeight + NoticeGap) * Easing.OutCubic(_noticeSlot))
         Dim restingH = _card.Height - slot
         Dim areaTop = Theme.Dpi(LoginStage.BarHeight)
         Dim areaBottom = h - Theme.Dpi(LoginStage.FooterHeight)
@@ -229,8 +236,10 @@ Public Class LoginForm
         End If
         _stage.Side = side
 
+        ' If the open notice would push the card onto the footer, the card rises just enough to stay clear of it.
+        Dim cardTop = Math.Max(areaTop, Math.Min(restTop, areaBottom - Theme.Dpi(CardMargin) - _card.Height))
         Dim p = CardProgress()
-        _card.Location = New Point(_cardRestX + _shakeX, restTop + CInt((1 - p) * Theme.Dpi(40)))
+        _card.Location = New Point(_cardRestX + _shakeX, cardTop + CInt((1 - p) * Theme.Dpi(40)))
         _stage.SetCard(_card.Bounds)
     End Sub
 
@@ -937,7 +946,10 @@ Public Class LoginForm
             Dim r As New Rectangle(Side, top, Width - Side * 2, Theme.Dpi(FooterHeight))
             Const flags As TextFormatFlags = TextFormatFlags.NoPrefix Or TextFormatFlags.VerticalCenter Or TextFormatFlags.SingleLine Or TextFormatFlags.EndEllipsis
             TextRenderer.DrawText(g, FooterLeft, Theme.Hint, r, c, flags Or TextFormatFlags.Left)
-            If r.Width > TextWidth(g, FooterLeft, Theme.Hint) + TextWidth(g, FooterRight, Theme.Hint) + Theme.Dpi(40) Then
+            ' Never under the card: on a very short window the card may still reach the footer band.
+            Dim rightW = TextWidth(g, FooterRight, Theme.Hint)
+            Dim rightText As New Rectangle(r.Right - rightW, top, rightW, r.Height)
+            If r.Width > TextWidth(g, FooterLeft, Theme.Hint) + rightW + Theme.Dpi(40) AndAlso Not rightText.IntersectsWith(_card) Then
                 TextRenderer.DrawText(g, FooterRight, Theme.Hint, r, c, flags Or TextFormatFlags.Right)
             End If
         End Sub

@@ -58,6 +58,12 @@ Namespace Modules
             _tabs.SelectedIndex = Math.Max(0, Math.Min(_pages.Length - 1, InitialTab))
         End Sub
 
+        Public ReadOnly Property CurrentTab As Integer
+            Get
+                Return Math.Max(0, _tabs.SelectedIndex)
+            End Get
+        End Property
+
         ''' <summary>Switches to a tab from code (same checks as clicking it).</summary>
         Public Sub SelectTab(index As Integer)
             _tabs.SelectedIndex = index

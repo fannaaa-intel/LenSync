@@ -83,6 +83,20 @@ Namespace Data
         End Function
 
         ''' <summary>
+        ''' Downpayments by the day they were received, whatever happened to the booking afterwards. Pending bookings belong
+        ''' to the booking system and stay out, as everywhere in LENSYNC.
+        ''' </summary>
+        Public Shared Function DownpaymentsReceived(fromDay As Date, toDay As Date) As DataTable
+            Return Db.Query(
+                "SELECT b.booking_no, IFNULL(b.downpayment_at, b.created_at) AS received_at, b.customer_name, " &
+                "IFNULL(b.downpayment_method, 'Cash') AS method, IFNULL(b.downpayment_ref, '') AS ref_no, b.downpayment AS amount, b.status, " &
+                "(SELECT t.receipt_no FROM transactions t WHERE t.booking_id = b.id AND t.status = 'Completed' ORDER BY t.id DESC LIMIT 1) AS receipt_no " &
+                "FROM bookings b WHERE b.is_active = 1 AND b.status <> 'Pending' AND b.downpayment > 0 " &
+                "AND IFNULL(b.downpayment_at, b.created_at) >= @from AND IFNULL(b.downpayment_at, b.created_at) < @to " &
+                "ORDER BY received_at, b.id", Range(fromDay, toDay))
+        End Function
+
+        ''' <summary>
         ''' Billed lines grouped by the name at the time of sale: package lines, or every other line (Other items, plus
         ''' the Addon lines of receipts from before add-ons were removed, so old periods still add up).
         ''' </summary>

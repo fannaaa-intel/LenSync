@@ -10,7 +10,8 @@ Namespace Core
     Public NotInheritable Class Session
 
         Private Shared _user As User
-        Private Shared ReadOnly _permissions As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        ' Replaced as a whole, never changed in place: worker threads read it while the UI thread refreshes it.
+        Private Shared _permissions As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         Private Shared _signedInAt As DateTime
 
         Private Sub New()
@@ -62,16 +63,25 @@ Namespace Core
 
         Friend Shared Sub Start(user As User, permissionKeys As IEnumerable(Of String))
             _user = user
-            _permissions.Clear()
-            For Each k In permissionKeys
-                _permissions.Add(k)
-            Next
+            _permissions = New HashSet(Of String)(permissionKeys, StringComparer.OrdinalIgnoreCase)
             _signedInAt = DateTime.Now
+        End Sub
+
+        Friend Shared Function HasExactly(permissionKeys As IEnumerable(Of String)) As Boolean
+            Return _permissions.SetEquals(permissionKeys)
+        End Function
+
+        ''' <summary>Takes over what an Admin changed about the logged-in account (see Auth.ApplyAccess).</summary>
+        Friend Shared Sub Refresh(fullName As String, roleId As Integer, roleName As String, permissionKeys As IEnumerable(Of String))
+            _user.FullName = fullName
+            _user.RoleId = roleId
+            _user.RoleName = roleName
+            _permissions = New HashSet(Of String)(permissionKeys, StringComparer.OrdinalIgnoreCase)
         End Sub
 
         Friend Shared Sub Clear()
             _user = Nothing
-            _permissions.Clear()
+            _permissions = New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         End Sub
 
     End Class

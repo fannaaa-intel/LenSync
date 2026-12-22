@@ -10,6 +10,7 @@ Namespace Models
         PaymentMethods
         Staff
         Packages
+        Downpayments
     End Enum
 
     ''' <summary>Names and keys (report_logs.report_type) for each report.</summary>
@@ -17,7 +18,7 @@ Namespace Models
         Private Sub New()
         End Sub
 
-        Public Shared ReadOnly All As ReportType() = {ReportType.DailySales, ReportType.Transactions, ReportType.PaymentMethods, ReportType.Staff, ReportType.Packages}
+        Public Shared ReadOnly All As ReportType() = {ReportType.DailySales, ReportType.Transactions, ReportType.PaymentMethods, ReportType.Staff, ReportType.Packages, ReportType.Downpayments}
 
         Public Shared Function Title(t As ReportType) As String
             Select Case t
@@ -25,6 +26,7 @@ Namespace Models
                 Case ReportType.Transactions : Return "Transactions"
                 Case ReportType.PaymentMethods : Return "Sales by payment method"
                 Case ReportType.Staff : Return "Sales by staff"
+                Case ReportType.Downpayments : Return "Downpayments"
                 Case Else : Return "Sales by package"
             End Select
         End Function
@@ -35,6 +37,7 @@ Namespace Models
                 Case ReportType.Transactions : Return "Every receipt in the period with its total (tax included)."
                 Case ReportType.PaymentMethods : Return "Money received through Cash, GCash and Maya, counting both downpayments and balance payments."
                 Case ReportType.Staff : Return "Receipts, net sales, discounts given and tax collected for each cashier."
+                Case ReportType.Downpayments : Return "Money by the day it was received, also when the booking isn't billed yet, voided or cancelled."
                 Case Else : Return "How often each package and other item was billed, and the amount (before discounts and tax)."
             End Select
         End Function
@@ -45,6 +48,7 @@ Namespace Models
                 Case ReportType.Transactions : Return "TRANSACTIONS"
                 Case ReportType.PaymentMethods : Return "BY_PAYMENT_METHOD"
                 Case ReportType.Staff : Return "BY_STAFF"
+                Case ReportType.Downpayments : Return "DOWNPAYMENTS"
                 Case Else : Return "BY_PACKAGE"
             End Select
         End Function
@@ -77,6 +81,8 @@ Namespace Models
         ''' <summary>The totals line, or Nothing.</summary>
         Public Property Totals As String()
         Public Property Note As String = ""
+        ''' <summary>Shown instead of rows when there are none.</summary>
+        Public Property EmptyText As String = "No sales in this period."
 
         Public Sub AddColumn(header As String, weight As Single, Optional alignRight As Boolean = False)
             Columns.Add(New ReportColumn With {.Header = header, .Weight = weight, .AlignRight = alignRight})
@@ -95,7 +101,14 @@ Namespace Models
         Public Property DateTo As Date
         Public Property Summary As New List(Of KeyValuePair(Of String, String))
         Public Property Tables As New List(Of ReportTable)
+        ''' <summary>The report's main figure (report_logs.total_amount): net sales, or the money received for Downpayments.</summary>
         Public Property NetSales As Decimal
+
+        Public ReadOnly Property MainFigureLabel As String
+            Get
+                Return If(Type = ReportType.Downpayments, "Received", "Net sales")
+            End Get
+        End Property
 
         Public Property ReportNo As String = ""
         Public Property VerificationCode As String = ""

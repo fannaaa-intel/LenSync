@@ -88,7 +88,7 @@ Namespace Printing
                 AddTableHead(t, False)
                 If t.Rows.Count = 0 Then
                     Dim y0 = _y
-                    Ops.Add(Sub(g) Text(g, "No sales in this period.", Theme.Print.Body, Theme.Print.Slate, New RectangleF(Side, y0, ContentW, RowH)))
+                    Ops.Add(Sub(g) Text(g, t.EmptyText, Theme.Print.Body, Theme.Print.Slate, New RectangleF(Side, y0, ContentW, RowH)))
                     _y += RowH
                 End If
                 For i = 0 To t.Rows.Count - 1

@@ -190,6 +190,13 @@ Namespace Modules.Settings
                 "Deactivate this account?", "No, keep active", "Yes, deactivate") Then Return
             Dim id = u.Id
             Dim result = Await RunAsync(Function() UserAdmin.SetActive(id, activate), "Changing user status")
+            ' An Admin gets full access back: confirm with the emailed code (or password), as when giving the role.
+            If result IsNot Nothing AndAlso Not result.Ok AndAlso result.Errors.All(Function(x) x.Key = UserAdmin.ApprovalField) Then
+                Using dlg As New AdminCodeDialog(u.FullName, Function(approval) UserAdmin.SetActive(id, True, approval), reactivating:=True)
+                    If dlg.ShowCard() <> DialogResult.OK Then Return
+                    result = dlg.Result
+                End Using
+            End If
             If result Is Nothing OrElse FormErrors.Show(result, Nothing) Then Return
             Await ReloadAsync()
             Fill(id)

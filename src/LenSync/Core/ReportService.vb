@@ -12,7 +12,7 @@ Imports LenSync.Models
 Namespace Core
 
     ''' <summary>
-    ''' Reports: build the five report types and issue a printed report (number + record in one DB transaction).
+    ''' Reports: build the report types and issue a printed report (number + record in one DB transaction).
     ''' The Verify feature was removed (panel revision 2026-11-24): nothing is shown to users, but report_logs still
     ''' records content_hash = SHA-256 of the report's data (canonical text) and verification_code = first 10 Base32
     ''' characters of HMAC-SHA256(content_hash + report_no) keyed with settings.report_secret, as an internal record.
@@ -55,6 +55,10 @@ Namespace Core
         ''' <summary>The report's data only (no studio details, no proof): exactly what the fingerprint covers.</summary>
         Private Shared Function BuildCore(type As ReportType, fromDay As Date, toDay As Date) As ReportData
             Dim d As New ReportData With {.Type = type, .DateFrom = fromDay, .DateTo = toDay}
+            If type = ReportType.Downpayments Then
+                BuildDownpayments(d)   ' money received, not sales: it has its own summary
+                Return d
+            End If
             Dim tot = ReportRepository.Totals(fromDay, toDay)
             Dim receipts = Db.Int(tot, "receipts")
             Dim discounts = Convert.ToDecimal(tot("discounts"))
@@ -187,6 +191,60 @@ Namespace Core
             Return t
         End Function
 
+        ''' <summary>
+        ''' Downpayments by the day received. The sales reports count one only when its bill is paid, so this is where the
+        ''' money of open, voided and cancelled bookings shows.
+        ''' </summary>
+        Private Shared Sub BuildDownpayments(d As ReportData)
+            Const none As String = "No downpayments in this period."
+            Dim t As New ReportTable With {.EmptyText = none}
+            t.AddColumn("Booking no.", 14)
+            t.AddColumn("Received", 20)
+            t.AddColumn("Customer", 18)
+            t.AddColumn("Paid via", 9)
+            t.AddColumn("Reference no.", 15)
+            t.AddColumn("Amount (₱)", 11, True)
+            t.AddColumn("Booking now", 15)
+            Dim groups = {"On a receipt", "Not billed yet", "Voided", "Cancelled"}
+            Dim counts(3) As Integer
+            Dim sums(3) As Decimal
+            For Each r As DataRow In ReportRepository.DownpaymentsReceived(d.DateFrom, d.DateTo).Rows
+                Dim amount = Dec(r, "amount")
+                Dim receipt = Db.Str(r, "receipt_no")
+                Dim g = 1
+                Select Case Db.Str(r, "status")
+                    Case BookingStatus.Paid : g = 0
+                    Case BookingStatus.Voided : g = 2
+                    Case BookingStatus.Cancelled : g = 3
+                End Select
+                counts(g) += 1
+                sums(g) += amount
+                t.AddRow(False, Db.Str(r, "booking_no"), Convert.ToDateTime(r("received_at")).ToString("MMM d, yyyy h:mm tt", PH),
+                         Db.Str(r, "customer_name"), Db.Str(r, "method"), Db.Str(r, "ref_no"), M(amount),
+                         If(g = 0 AndAlso Not String.IsNullOrEmpty(receipt), receipt, groups(g)))
+            Next
+            d.NetSales = sums.Sum()
+            t.Totals = {"Total", "", "", "", "", M(d.NetSales), ""}
+            t.Note = "Counted on the day the downpayment was received. The sales reports count it on the day of its receipt instead."
+            d.Tables.Add(t)
+
+            Dim s As New ReportTable With {.Title = "Where these downpayments are now", .EmptyText = none}
+            s.AddColumn("Booking now", 50)
+            s.AddColumn("Bookings", 20, True)
+            s.AddColumn("Amount (₱)", 30, True)
+            For i = 0 To groups.Length - 1
+                s.AddRow(False, groups(i), N(counts(i)), M(sums(i)))
+            Next
+            s.Totals = {"Total", N(counts.Sum()), M(d.NetSales)}
+            s.Note = "LENSYNC doesn't record refunds: check voided and cancelled bookings against the studio's own refund records."
+            d.Tables.Add(s)
+
+            d.Summary.Add(Pair("Received", Money.Format(d.NetSales)))
+            d.Summary.Add(Pair("On receipts", Money.Format(sums(0))))
+            d.Summary.Add(Pair("Not billed yet", Money.Format(sums(1))))
+            d.Summary.Add(Pair("Voided, cancelled", Money.Format(sums(2) + sums(3))))
+        End Sub
+
         Private Shared Function PackageTables(fromDay As Date, toDay As Date) As List(Of ReportTable)
             Dim result As New List(Of ReportTable)
             ' Extras (and old add-on lines) all show under "Other items"; the table is left out when there are none.
@@ -289,7 +347,7 @@ Namespace Core
                         d.PrinterName = If(printerName, "")
                         Dim logId = ReportRepository.InsertLog(conn, tx, d, $"{{""type"":""{ReportTypes.Key(d.Type)}""}}", Session.CurrentUserId)
                         AuditLog.Write(conn, tx, AuditActions.ReportPrint, "report_logs", logId,
-                                       $"{d.ReportNo}: {d.Title}, {PeriodText(d.DateFrom, d.DateTo)}, net {Money.Format(d.NetSales)}, printed on '{d.PrinterName}'")
+                                       $"{d.ReportNo}: {d.Title}, {PeriodText(d.DateFrom, d.DateTo)}, {d.MainFigureLabel.ToLowerInvariant()} {Money.Format(d.NetSales)}, printed on '{d.PrinterName}'")
                     End Sub)
             Catch
                 d.ReportNo = ""

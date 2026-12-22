@@ -290,7 +290,7 @@ Namespace Modules.Reports
                 Dim rows = _data.RowCount
                 Dim line2 = If(_data.IsIssued, $"Printed as {_data.ReportNo}",
                                $"{count} page{If(count = 1, "", "s")}  ·  {rows:#,##0} row{If(rows = 1, "", "s")}")
-                _summary.Text = $"Net sales {Money.Format(_data.NetSales)}" & vbLf & line2
+                _summary.Text = $"{_data.MainFigureLabel} {Money.Format(_data.NetSales)}" & vbLf & line2
             End If
         End Sub
 

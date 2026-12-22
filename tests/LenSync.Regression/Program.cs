@@ -486,10 +486,11 @@ static class Program
             foreach (var t in ReportTypes.All)
             {
                 var d = ReportService.Build(t, DateTime.Today.AddDays(-30), DateTime.Today);
+                if (t == ReportType.Downpayments) continue;   // money received, not sales: L35
                 var keys = d.Summary.Select(k => k.Key).ToList();
                 if (!keys.Contains("Tax collected") || !keys.Contains("Voided bills")) problems.Add(t + " summary " + string.Join("/", keys));
             }
-            return problems.Count == 0 ? "5 reports" : "FAIL " + string.Join("; ", problems);
+            return problems.Count == 0 ? "6 reports" : "FAIL " + string.Join("; ", problems);
         });
         H.Try("L16", "FS", "daily report: tax column sums to Tax collected; net = gross - discounts + tax; voided bills = 1", () =>
         {
@@ -728,6 +729,84 @@ static class Program
                     ? $"{list.Count} loaded, search found {hit[0].BookingNo}" : $"FAIL loaded {list.Count} missing {missing} hits {hit.Count} wild {wild}";
             }
             finally { Db.Execute("DELETE FROM bookings WHERE booking_no LIKE 'OLD-%'"); }
+        });
+
+        H.Try("L35", "FS", "Downpayments report: open, billed, voided and cancelled bookings all count on the day received; Pending stays out", () =>
+        {
+            decimal M(string s) => decimal.Parse(s.Replace("₱", "").Replace(",", ""), System.Globalization.CultureInfo.InvariantCulture);
+            ReportData Today() => ReportService.Build(ReportType.Downpayments, DateTime.Today, DateTime.Today);
+            decimal Now(ReportData d, string row) => M(d.Tables[1].Rows.First(x => x[0] == row)[2]);
+            var before = Today();
+            var pk = BookingAdmin.ActivePackages()[0];
+            int Paid(string name, decimal dp)
+            {
+                var id = (int)BookingAdmin.CreateWalkIn(name, "0917 555 0110", pk.Id).Value;
+                var r = BookingAdmin.RecordDownpayment(new DownpaymentRequest { BookingId = id, Amount = dp, Method = "Cash" });
+                if (!r.Ok) throw new Exception(r.Errors[0].Value);
+                return id;
+            }
+            var open = Paid("Dp Open", 101m); var billed = Paid("Dp Billed", 102m); var voided = Paid("Dp Voided", 103m); var cancelled = Paid("Dp Cancelled", 104m);
+            var pending = Paid("Dp Pending", 105m); var earlier = Paid("Dp Earlier", 106m);
+            if (!Bill(BookingAdmin.List(BookingFilter.All).First(x => x.Id == billed)).Ok) return "FAIL bill";
+            Billing.VoidBill(voided, "Regression");
+            Db.Execute("UPDATE bookings SET status='Cancelled', closed_reason='Regression', closed_at=NOW() WHERE id=@id", Db.P("@id", cancelled));
+            Db.Execute("UPDATE bookings SET status='Pending' WHERE id=@id", Db.P("@id", pending));
+            Db.Execute("UPDATE bookings SET downpayment_at = NOW() - INTERVAL 3 DAY WHERE id=@id", Db.P("@id", earlier));
+            var d = Today();
+            var receipt = H.Str("SELECT receipt_no FROM transactions WHERE booking_id=@id", "@id", billed);
+            var names = d.Tables[0].Rows.Select(x => x[2]).ToList();
+            var deltas = new[] { "Not billed yet", "On a receipt", "Voided", "Cancelled" }.Select(x => Now(d, x) - Now(before, x)).ToArray();
+            var ok = d.NetSales - before.NetSales == 410m && deltas.SequenceEqual(new[] { 101m, 102m, 103m, 104m }) &&
+                     M(d.Summary.First(k => k.Key == "Received").Value) == d.NetSales && d.Tables[1].Rows.Sum(x => M(x[2])) == d.NetSales &&
+                     !names.Contains("Dp Pending") && !names.Contains("Dp Earlier") && d.Tables[0].Rows.First(x => x[2] == "Dp Billed")[6] == receipt;
+            ReportService.Issue(d, "Harness printer");
+            using (var p = new LenSync.Printing.ReportPrinter(d)) using (var bmp = p.RenderPreview(0, 1100)) bmp.Save(Path.Combine(H.Out, "report-downpayments.png"));
+            var logged = H.Dec("SELECT total_amount FROM report_logs WHERE report_no=@n AND report_type='DOWNPAYMENTS'", "@n", d.ReportNo);
+            var empty = ReportService.Build(ReportType.Downpayments, new DateTime(2001, 1, 1), new DateTime(2001, 1, 2));
+            using (var p = new LenSync.Printing.ReportPrinter(empty)) ok &= p.PageCount == 1 && empty.NetSales == 0m && empty.Tables[0].EmptyText.Contains("No downpayments");
+            Db.Execute("DELETE FROM bookings WHERE id=@id", Db.P("@id", pending));
+            Db.Execute("UPDATE bookings SET status='Voided', closed_reason='Regression', closed_at=NOW() WHERE id IN (@a, @b)", Db.P("@a", open), Db.P("@b", earlier));
+            return (ok && logged == d.NetSales ? "" : "FAIL ") + $"received +{d.NetSales - before.NetSales}, now {string.Join("/", deltas)}, logged {logged}, {receipt}";
+        });
+        H.Try("L36", "SEC", "reactivating a deactivated Admin needs the approval, like giving the role; other accounts don't", () =>
+        {
+            var id = (int)H.Dec("SELECT id FROM users WHERE username='admin.two'");
+            var desk = (int)H.Dec("SELECT id FROM users WHERE username='promote.too'");
+            bool Active(int u) => H.Dec("SELECT is_active FROM users WHERE id=@id", "@id", u) == 1m;
+            var no = UserAdmin.SetActive(id, true);
+            var stayed = !Active(id);
+            PasswordResetRepository.Create(adminId, Passwords.HashResetCode("730155"), Passwords.ResetCodeMinutes, PasswordResetRepository.PurposeAdminGrant);
+            var wrong = UserAdmin.SetActive(id, true, new AdminApproval { Code = "000000" });
+            var yes = UserAdmin.SetActive(id, true, new AdminApproval { Code = "730155" });
+            var on = Active(id);
+            var audits = H.Dec("SELECT COUNT(*) FROM audit_logs WHERE action='ADMIN_APPROVED' AND entity_id=@id", "@id", id);
+            var off = UserAdmin.SetActive(id, false);
+            var again = UserAdmin.SetActive(id, true, new AdminApproval { Code = "730155" });
+            var plain = UserAdmin.SetActive(desk, true); var deskOn = Active(desk); UserAdmin.SetActive(desk, false);
+            var ok = !no.Ok && no.Errors[0].Key == UserAdmin.ApprovalField && stayed && !wrong.Ok && yes.Ok && on && audits == 2m && off.Ok && !again.Ok && !Active(id) && plain.Ok && deskOn;
+            return (ok ? "" : "FAIL ") + $"without: {(no.Ok ? "OK?!" : no.Errors[0].Value)} | code: {yes.Ok} | same code again: {again.Ok} | audits {audits} | cashier: {plain.Ok}";
+        });
+        H.Try("L37", "SEC", "permission changes reach a session that is already open; a deactivated account keeps nothing", () =>
+        {
+            var cashierRole = UserAdmin.ListRoles().First(r => r.Name == "Cashier");
+            var same = Auth.ApplyAccess(Auth.ReadAccess(adminId));
+            AccessChange down, off, back; bool refused = false, roleShown, nothing;
+            try
+            {
+                Db.Execute("UPDATE users SET role_id=@r WHERE id=@id", Db.P("@r", cashierRole.Id), Db.P("@id", adminId));
+                down = Auth.ApplyAccess(Auth.ReadAccess(adminId));
+                roleShown = Session.CurrentUser.RoleName == "Cashier" && Session.HasPermission(Permissions.AddService) && !Session.HasPermission(Permissions.Settings);
+                try { UserAdmin.ListUsers(); } catch (UnauthorizedAccessException) { refused = true; }
+                Db.Execute("UPDATE users SET is_active=0 WHERE id=@id", Db.P("@id", adminId));
+                off = Auth.ApplyAccess(Auth.ReadAccess(adminId));
+                nothing = !Session.HasPermission(Permissions.AddService) && !Session.HasPermission(Permissions.Dashboard);
+            }
+            finally { Db.Execute("UPDATE users SET role_id=@r, is_active=1 WHERE id=@id", Db.P("@r", adminRole.Id), Db.P("@id", adminId)); }
+            var other = Auth.ApplyAccess(new AccountAccess { UserId = adminId + 1 });
+            back = Auth.ApplyAccess(Auth.ReadAccess(adminId));
+            var ok = same == AccessChange.None && down == AccessChange.Permissions && roleShown && refused && off == AccessChange.Deactivated && nothing &&
+                     other == AccessChange.None && back == AccessChange.Permissions && Session.HasPermission(Permissions.Settings);
+            return (ok ? "" : "FAIL ") + $"same {same}, role {down}, refused {refused}, deactivated {off}, back {back}";
         });
 
         // ---- data for the UI part: one booking per flow, created here so the flows never depend on each other
@@ -1291,7 +1370,40 @@ static class Program
         bot.Clear();
         H.Check("U24", "FS", "the new Admin is saved after the password approval",
                 H.Dec("SELECT COUNT(*) FROM users u JOIN roles r ON r.id = u.role_id WHERE u.username='admin.three' AND r.name='Admin'") == 1m);
-        UserAdmin.SetActive((int)H.Dec("SELECT id FROM users WHERE username='admin.three'"), false);
+        var thirdId = (int)H.Dec("SELECT id FROM users WHERE username='admin.three'");
+        UserAdmin.SetActive(thirdId, false);
+
+        // ---- reactivating that Admin from the Users page asks for the approval too
+        users = await OpenPage<UsersPage>(Permissions.Settings, 0);
+        await users.ReloadAsync(); await Wait(500);
+        ugrid.SelectWhere(o => ((UserSummary)o).Id == thirdId);
+        var waited = 0;
+        bot.Expect("reactivate admin: approval card", f =>
+        {
+            if (f.GetType().Name != "AdminCodeDialog") return false;
+            var pwd = H.Field<Control>(f, "_txtPassword");
+            if (!pwd.Visible && ++waited < 60) return false;
+            pwd.Text = "Admin@123";
+            H.Snap(f, "ui-admin-reactivate-dialog");
+            H.ClickLater(H.Field<Control>(f, "PrimaryButton"));
+            return true;
+        });
+        H.ClickLater(H.Field<LsButton>(users, "_btnActive"));
+        await WaitFor(() => bot.Pending == 0, 15000); await Wait(1200);
+        H.Check("U27", "SEC", "Users: reactivating an Admin asks for the code or password first", bot.Pending == 0 && H.Dec("SELECT is_active FROM users WHERE id=@id", "@id", thirdId) == 1m,
+                "active " + H.Dec("SELECT is_active FROM users WHERE id=@id", "@id", thirdId));
+        bot.Clear();
+        UserAdmin.SetActive(thirdId, false);
+
+        // ---- the Downpayments report in Create report, at the smallest window
+        var dpPage = await OpenPage<LenSync.Modules.Reports.CreateReportPage>(Permissions.Reports, 0);
+        H.Field<LsSelect>(dpPage, "_type").SelectedIndex = Array.IndexOf(ReportTypes.All, ReportType.Downpayments);
+        await WaitFor(() => (H.Field(dpPage, "_data") as ReportData)?.Type == ReportType.Downpayments, 8000); await Wait(500);
+        H.Snap(main, "ui-report-downpayments");
+        var typeProblems = LayoutProblems(dpPage);
+        H.Check("U28", "USA", "Create report lists Downpayments; nothing overlaps", (H.Field(dpPage, "_data") as ReportData)?.Type == ReportType.Downpayments &&
+                H.Field<Control>(dpPage, "_summary").Text.StartsWith("Received ₱") && typeProblems.Count == 0,
+                H.Field<Control>(dpPage, "_summary").Text.Replace("\r", "").Replace("\n", " / ") + " " + string.Join("; ", typeProblems));
 
         // ---- layout sweep: every page at the minimum window and at a common laptop size
         bot.Clear();
@@ -1327,8 +1439,45 @@ static class Program
             H.Snap(main, "ui-cashier-billing");
             return !H.Field<LsButton>(billing, "_btnVoid").Visible ? "hidden" : "FAIL visible";
         });
-        bot.Expect("exit question", Bot.Message("Exit LENSYNC", true));   // Close asks "Are you sure you want to exit?"
-        main.Close(); main.Dispose();
+        // ---- an Admin changes this role while the cashier is working
+        var roleId = Session.CurrentUser.RoleId;
+        string Nav() => string.Join(",", ((System.Collections.IEnumerable)H.Field(main, "_nav")).Cast<Control>().Select(c => c.Text));
+        Task Poll() => (Task)main.GetType().GetMethod("CheckAccessAsync", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(main, null);
+        void Grant(string key) => Db.Execute("INSERT INTO role_permissions (role_id, permission_id) SELECT @r, id FROM permissions WHERE perm_key=@k", Db.P("@r", roleId), Db.P("@k", key));
+        void Revoke(string key) => Db.Execute("DELETE rp FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE rp.role_id=@r AND p.perm_key=@k", Db.P("@r", roleId), Db.P("@k", key));
+        var navBefore = Nav();
+        Grant(Permissions.VoidSale); Grant(Permissions.Reports);
+        // It arrives while a dialog is open: the session follows at once, the screen waits for the dialog.
+        string navDuring = null; Task polled = null; var allowedDuring = false;
+        bot.Expect("dialog open during the change", f =>
+        {
+            if (f.GetType().Name != "LsDialogWindow") return false;
+            if (polled == null) { polled = Poll(); return false; }
+            if (!polled.IsCompleted || !Session.HasPermission(Permissions.Reports)) return false;
+            navDuring = Nav(); allowedDuring = Session.HasPermission(Permissions.VoidSale);
+            H.ClickLater(H.Field<Control>(f, "_no"));
+            return true;
+        });
+        H.ClickLater(H.Field<Control>(main, "_btnSignOut"));
+        await WaitFor(() => bot.Pending == 0, 8000);
+        await WaitFor(() => Nav() != navBefore, 8000); await Wait(1500);
+        var billingNow = H.Tree(main).OfType<BillingPage>().FirstOrDefault(c => c.Visible);
+        H.Snap(main, "ui-access-granted");
+        H.Check("C03", "SEC", "new permissions reach a logged-in cashier: Reports and Void bill appear, after the open dialog closes",
+                navDuring == navBefore && allowedDuring && Nav() == navBefore.Replace("Add Service", "Add Service,Reports") && billingNow != null && H.Field<LsButton>(billingNow, "_btnVoid").Visible,
+                $"before {navBefore}; during {navDuring}; after {Nav()}; Billing tab kept {billingNow != null}");
+        Revoke(Permissions.VoidSale); Revoke(Permissions.Reports); Revoke(Permissions.AddService);
+        await Poll(); await WaitFor(() => Nav() == "Dashboard", 8000); await Wait(900);
+        H.Check("C04", "SEC", "a removed module closes at once and Dashboard opens", Nav() == "Dashboard" && H.Field(main, "_current") is DashboardView, Nav() + " / " + H.Field(main, "_current").GetType().Name);
+        Grant(Permissions.AddService);
+        Db.Execute("UPDATE users SET is_active=0 WHERE id=@id", Db.P("@id", Session.CurrentUserId));
+        bot.Expect("deactivated message", Bot.Message("Account deactivated", true));
+        var form = (MainForm)main;
+        await Poll(); await WaitFor(() => form.SignedOut && !form.Visible, 8000);
+        H.Check("C05", "SEC", "deactivating a logged-in account logs it out (message, no exit question)", form.SignedOut && !form.Visible && bot.Pending == 0, $"signed out {form.SignedOut}, window open {form.Visible}");
+        bot.Clear();
+        if (form.Visible) { bot.Expect("exit question", Bot.Message("Exit LENSYNC", true)); main.Close(); }
+        main.Dispose();
         Auth.SignOut("harness");
     }
 }

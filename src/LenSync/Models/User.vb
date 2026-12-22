@@ -26,6 +26,25 @@ Namespace Models
         Friend Property PasswordHash As String = ""
     End Class
 
+    ''' <summary>What an account may do right now, read from the database while it is logged in.</summary>
+    Public Class AccountAccess
+        Public Property UserId As Integer
+        ''' <summary>False = deactivated (or gone).</summary>
+        Public Property IsActive As Boolean
+        Public Property FullName As String = ""
+        Public Property RoleId As Integer
+        Public Property RoleName As String = ""
+        Public Property PermissionKeys As New List(Of String)
+    End Class
+
+    Public Enum AccessChange
+        None
+        ''' <summary>Name or role name only.</summary>
+        Details
+        Permissions
+        Deactivated
+    End Enum
+
     ''' <summary>One emailed password-reset code (only its hash is stored).</summary>
     Public Class PasswordReset
         Public Property Id As Integer

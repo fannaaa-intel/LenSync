@@ -94,6 +94,33 @@ Namespace Core
             Return New SignInResult With {.Status = SignInStatus.Success, .User = user}
         End Function
 
+        ' ================================================================ access changes while logged in
+        ''' <summary>Reads the account's current role and permissions. Database call: run it off the UI thread.</summary>
+        Public Shared Function ReadAccess(userId As Integer) As AccountAccess
+            Dim u = UserRepository.GetById(userId)
+            If u Is Nothing OrElse Not u.IsActive Then Return New AccountAccess With {.UserId = userId}
+            Return New AccountAccess With {
+                .UserId = userId, .IsActive = True, .FullName = u.FullName, .RoleId = u.RoleId, .RoleName = u.RoleName,
+                .PermissionKeys = UserRepository.GetPermissionKeys(u.RoleId)}
+        End Function
+
+        ''' <summary>
+        ''' Applies <paramref name="access"/> to the session at once, so every Session.Demand follows it. A deactivated
+        ''' account keeps no permission; the shell then logs it out.
+        ''' </summary>
+        Public Shared Function ApplyAccess(access As AccountAccess) As AccessChange
+            If Not Session.IsSignedIn OrElse access Is Nothing OrElse access.UserId <> Session.CurrentUserId Then Return AccessChange.None
+            Dim u = Session.CurrentUser
+            If Not access.IsActive Then
+                Session.Refresh(u.FullName, u.RoleId, u.RoleName, New String() {})
+                Return AccessChange.Deactivated
+            End If
+            Dim samePermissions = Session.HasExactly(access.PermissionKeys)
+            If samePermissions AndAlso u.RoleId = access.RoleId AndAlso u.RoleName = access.RoleName AndAlso u.FullName = access.FullName Then Return AccessChange.None
+            Session.Refresh(access.FullName, access.RoleId, access.RoleName, access.PermissionKeys)
+            Return If(samePermissions, AccessChange.Details, AccessChange.Permissions)
+        End Function
+
         Private Shared Function FailUnknownUser(username As String, password As String) As SignInResult
             Passwords.DummyVerify(password)
             Dim key = If(username.Length > 50, username.Substring(0, 50), username)

@@ -12,7 +12,7 @@ Imports LenSync.UI.Dialogs
 ''' <summary>
 ''' Confirms the logged-in Admin before an account gets the Admin role (revision item 17). Emails a 6-digit code on
 ''' open; when no email can be sent it asks for the Admin's password instead. The save itself runs here
-''' (<c>save</c> = UserAdmin.CreateUser/UpdateUser with the approval), so a wrong code stays on this card;
+''' (<c>save</c> = UserAdmin.CreateUser/UpdateUser/SetActive with the approval), so a wrong code stays on this card;
 ''' any other problem closes it with <see cref="Result"/> for the user dialog to show.
 ''' </summary>
 Public Class AdminCodeDialog
@@ -36,9 +36,10 @@ Public Class AdminCodeDialog
     ''' <summary>The save result after the card closed with OK (may still hold non-approval errors).</summary>
     Public Property Result As AdminResult
 
-    Public Sub New(personName As String, save As Func(Of AdminApproval, AdminResult))
+    Public Sub New(personName As String, save As Func(Of AdminApproval, AdminResult), Optional reactivating As Boolean = False)
         MyBase.New("Admin approval", "Confirm it's you",
-                   $"{personName} will get the Admin role: full access, including Settings and voids.",
+                   If(reactivating, $"{personName} is an Admin and gets full access back, including Settings and voids.",
+                      $"{personName} will get the Admin role: full access, including Settings and voids."),
                    "Confirm", "Cancel", BodyWidth, InfoHeight + FieldBlock + 34 + NoticeHeight)
         _save = save
 

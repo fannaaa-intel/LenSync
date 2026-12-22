@@ -36,7 +36,7 @@ Namespace Modules.Reports
             _grid.AddTextColumn("no", "Report no.", 15)
             _grid.AddTextColumn("type", "Report", 18)
             _grid.AddTextColumn("period", "Period", 15)
-            _grid.AddTextColumn("net", "Net sales", 12, alignRight:=True)
+            _grid.AddTextColumn("net", "Amount", 12, alignRight:=True)
             _grid.AddTextColumn("by", "Printed by", 12)
             _grid.AddTextColumn("printer", "Printer", 15)
             _grid.AddTextColumn("at", "Printed", 20)

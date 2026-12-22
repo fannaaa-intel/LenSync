@@ -13,7 +13,7 @@ Namespace Core
     ''' Settings > Users and Settings > Roles &amp; access. Every method re-checks the SETTINGS permission, validates on the
     ''' server side, writes in one transaction with its audit entry, and protects the studio from locking itself out
     ''' (no deactivating yourself or the last Admin, Admin role keeps every permission). Giving an account the Admin
-    ''' role (new user or role change) also needs the logged-in Admin's emailed code, or their password when no code
+    ''' role (new user, role change, or reactivating a deactivated Admin) also needs the logged-in Admin's emailed code, or their password when no code
     ''' can be sent (revision item 17).
     ''' </summary>
     Public NotInheritable Class UserAdmin
@@ -152,11 +152,17 @@ Namespace Core
             Return AdminResult.Success()
         End Function
 
-        Public Shared Function SetActive(id As Integer, active As Boolean) As AdminResult
+        ''' <remarks>Reactivating an Admin gives Admin access back, so it needs <paramref name="approval"/>, as in CreateUser.</remarks>
+        Public Shared Function SetActive(id As Integer, active As Boolean, Optional approval As AdminApproval = Nothing) As AdminResult
             Session.Demand(Permissions.Settings)
             Dim existing = UserRepository.GetById(id)
             If existing Is Nothing Then Return AdminResult.Fail("", "This user no longer exists.")
             If existing.IsActive = active Then Return AdminResult.Success()
+            Dim check As ApprovalCheck = Nothing
+            If active AndAlso String.Equals(existing.RoleName, Role.AdminName, StringComparison.OrdinalIgnoreCase) Then
+                check = CheckApproval(approval)
+                If check.Problem IsNot Nothing Then Return AdminResult.Fail(ApprovalField, check.Problem)
+            End If
             If Not active Then
                 If id = Session.CurrentUser.Id Then Return AdminResult.Fail("", "You can't deactivate your own account while you're logged in.")
                 If String.Equals(existing.RoleName, Role.AdminName, StringComparison.OrdinalIgnoreCase) AndAlso
@@ -164,12 +170,16 @@ Namespace Core
                     Return AdminResult.Fail("", "LENSYNC needs at least one active Admin. Make someone else an Admin first.")
                 End If
             End If
-            Db.InTransaction(
-                Sub(conn, tx)
+            Dim saved = Db.InTransaction(Of Boolean)(
+                Function(conn, tx)
+                    If check IsNot Nothing AndAlso Not UseApproval(conn, tx, check) Then Return False
                     UserRepository.SetActive(conn, tx, id, active)
                     AuditLog.Write(conn, tx, If(active, AuditActions.UserActivate, AuditActions.UserDeactivate), "users", id,
                                    $"{If(active, "Reactivated", "Deactivated")} '{existing.Username}'")
-                End Sub)
+                    If check IsNot Nothing Then WriteApproved(conn, tx, id, existing.Username, check)
+                    Return True
+                End Function)
+            If Not saved Then Return AdminResult.Fail(ApprovalField, CodeUsedMessage)
             Return AdminResult.Success()
         End Function
 
@@ -194,7 +204,7 @@ Namespace Core
         ' ================================================================ admin approval (item 17)
         ''' <summary>AdminResult field key for a missing or wrong code/password.</summary>
         Public Const ApprovalField As String = "approval"
-        Private Const ApprovalRequiredMessage As String = "Giving someone the Admin role needs the code sent to your email."
+        Private Const ApprovalRequiredMessage As String = "Giving someone Admin access needs the code sent to your email."
         Private Const CodeUsedMessage As String = "This code was already used or has expired. Please send a new code."
         Private Const CodeName As String = "admin code"
 
@@ -247,7 +257,7 @@ Namespace Core
             Dim resetId = PasswordResetRepository.Create(admin.Id, Passwords.HashResetCode(code), Passwords.ResetCodeMinutes, purpose)
             Try
                 Auth.SendCodeEmail(admin, code, "admin approval",
-                                   "Someone is giving a LENSYNC account the Admin role with your login. If it wasn't you, change your password now.")
+                                   "Someone is giving a LENSYNC account Admin access with your login. If it wasn't you, change your password now.")
             Catch ex As Exception
                 PasswordResetRepository.Discard(resetId)
                 AppLog.Write(ex, "Sending admin approval code")
@@ -331,7 +341,7 @@ Namespace Core
 
         ''' <summary>
         ''' Saves the permission matrix. <paramref name="grants"/> = desired (role id, permission id) pairs for the
-        ''' non-Admin roles; the Admin role is never changed. Takes effect at each user's next log-in.
+        ''' non-Admin roles; the Admin role is never changed. People who are logged in get it within half a minute (Auth.ReadAccess).
         ''' </summary>
         Public Shared Function SaveGrants(grants As HashSet(Of Tuple(Of Integer, Integer))) As AdminResult
             Session.Demand(Permissions.Settings)

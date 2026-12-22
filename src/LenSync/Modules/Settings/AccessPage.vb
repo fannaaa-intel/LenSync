@@ -75,7 +75,7 @@ Namespace Modules.Settings
             Dim result = Await RunAsync(Function() UserAdmin.SaveGrants(grants), "Saving permissions")
             If result Is Nothing OrElse FormErrors.Show(result, Nothing) Then Return
             Await ReloadAsync()
-            Toast.Show("Permissions saved. They apply at each person's next log-in.", ToastKind.Success)
+            Toast.Show("Permissions saved. People who are logged in get them within half a minute.", ToastKind.Success)
         End Sub
 
         Protected Overrides Sub LayoutContent(area As Rectangle)

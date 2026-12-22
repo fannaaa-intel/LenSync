@@ -3,7 +3,9 @@ Option Explicit On
 Option Infer On
 
 Imports System.Globalization
+Imports System.Threading.Tasks
 Imports LenSync.Core
+Imports LenSync.Models
 Imports LenSync.Modules
 Imports LenSync.UI
 Imports LenSync.UI.Controls
@@ -47,6 +49,12 @@ Public Class MainForm
     Private ReadOnly _btnSignOut As New SidebarButton("Log out", LineIcon.SignOut)
     Private ReadOnly _slideTween As New Tween()
     Private ReadOnly _clock As New Timer() With {.Interval = 1000}
+    ' Permission changes made by an Admin reach people who are already logged in.
+    Private Const AccessCheckMs As Integer = 20000
+    Private ReadOnly _accessTimer As New Timer() With {.Interval = AccessCheckMs}
+    Private _checkingAccess As Boolean
+    Private _accessErrorLogged As Boolean
+    Private _pendingAccess As AccessChange = AccessChange.None
     Private _current As Control
     Private _currentKey As String
 
@@ -80,22 +88,38 @@ Public Class MainForm
             AppLog.Write(ex, "Loading studio name")
         End Try
 
-        For Each m In AllModules
-            If Not Session.HasPermission(m.Key) Then Continue For
-            Dim b As New SidebarButton(m.Title, m.Icon, m.Key)
-            Dim key = m.Key
-            AddHandler b.Click, Sub() ShowModule(key)
-            _nav.Add(b)
-            _sidebar.Controls.Add(b)
-        Next
+        BuildNav()
         _sidebar.Controls.Add(_btnPassword)
         _sidebar.Controls.Add(_btnSignOut)
         AddHandler _btnPassword.Click, AddressOf OnChangePassword
         AddHandler _btnSignOut.Click, AddressOf OnSignOut
         AddHandler _sidebar.Layout, Sub() LayoutSidebar()
         AddHandler _clock.Tick, Sub() _header.Tick()
+        AddHandler _accessTimer.Tick, Async Sub() Await CheckAccessAsync()
         AddHandler AppEvents.StudioChanged, AddressOf OnStudioChanged
         AddHandler AppEvents.CurrentUserChanged, AddressOf OnCurrentUserChanged
+    End Sub
+
+    ''' <summary>One sidebar button per module this user may open (again after a permission change).</summary>
+    Private Sub BuildNav()
+        For Each old In _nav
+            _sidebar.Controls.Remove(old)
+            old.Dispose()
+        Next
+        _nav.Clear()
+        For Each m In AllModules
+            If Not Session.HasPermission(m.Key) Then Continue For
+            Dim b As New SidebarButton(m.Title, m.Icon, m.Key)
+            Dim key = m.Key
+            AddHandler b.Click, Sub() ShowModule(key)
+            b.TabIndex = _nav.Count
+            b.IsActive = key = _currentKey
+            _nav.Add(b)
+            _sidebar.Controls.Add(b)
+        Next
+        _btnPassword.TabIndex = _nav.Count
+        _btnSignOut.TabIndex = _nav.Count + 1
+        LayoutSidebar()
     End Sub
 
     Private Sub OnStudioChanged(sender As Object, e As EventArgs)
@@ -146,14 +170,81 @@ Public Class MainForm
     Protected Overrides Sub OnShown(e As EventArgs)
         MyBase.OnShown(e)
         _clock.Start()
+        _accessTimer.Start()
+        ShowFirstModule()
+        Toast.Show($"Welcome, {Session.CurrentUser.FullName}.", ToastKind.Success)
+    End Sub
+
+    Private Sub ShowFirstModule(Optional leaveWithoutAsking As Boolean = False)
         If _nav.Count > 0 Then
-            ShowModule(_nav(0).Key)
+            ShowModule(_nav(0).Key, 0, leaveWithoutAsking)
         Else
             ShowView(New PlaceholderView("No modules", "No modules assigned",
                                          "Your role does not have access to any module yet. Ask the Admin to grant access in Settings."),
                      "Welcome", "Logged in as " & Session.CurrentUser.FullName)
         End If
-        Toast.Show($"Welcome, {Session.CurrentUser.FullName}.", ToastKind.Success)
+    End Sub
+
+    ' ---------------------------------------------------------------- access changes while logged in
+    ''' <summary>
+    ''' Asks the database what this account may do now. The session follows at once (so actions are refused right away);
+    ''' the screen follows as soon as no dialog is open.
+    ''' </summary>
+    Private Async Function CheckAccessAsync() As Task
+        If _checkingAccess OrElse SignedOut OrElse Not Session.IsSignedIn Then Return
+        _checkingAccess = True
+        Try
+            Dim id = Session.CurrentUserId
+            Dim access = Await Task.Run(Function() Auth.ReadAccess(id))
+            If IsDisposed OrElse SignedOut Then Return
+            _accessErrorLogged = False
+            Dim change = Auth.ApplyAccess(access)
+            If change > _pendingAccess Then _pendingAccess = change
+            ShowAccessChange()
+        Catch ex As Exception
+            ' The database may be away for a while: keep the permissions and log it once, not every 20 seconds.
+            If Not _accessErrorLogged Then AppLog.Write(ex, "Checking the account's access")
+            _accessErrorLogged = True
+        Finally
+            _checkingAccess = False
+        End Try
+    End Function
+
+    Private Sub ShowAccessChange()
+        If _pendingAccess = AccessChange.None Then
+            _accessTimer.Interval = AccessCheckMs
+            Return
+        End If
+        ' CanFocus is False while a dialog (ours or Windows' print dialog) is open over this window: try again shortly.
+        If Not CanFocus Then
+            _accessTimer.Interval = 2000
+            Return
+        End If
+        _accessTimer.Interval = AccessCheckMs
+        Dim change = _pendingAccess
+        _pendingAccess = AccessChange.None
+        If change = AccessChange.Deactivated Then
+            _accessTimer.Stop()
+            LsDialog.Warning("An Admin deactivated this account, so you're logged out now. What you already saved is kept.", "Account deactivated")
+            SignedOut = True
+            Close()
+            Return
+        End If
+        _sidebar.SetUser(Session.CurrentUser.FullName, Session.CurrentUser.RoleName)
+        If change <> AccessChange.Permissions Then Return
+        BuildNav()
+        If _currentKey Is Nothing OrElse Not Session.HasPermission(_currentKey) Then
+            ' Nothing to ask about unsaved edits: this account can't save them any more.
+            _currentKey = Nothing
+            ShowFirstModule(leaveWithoutAsking:=True)
+        ElseIf _currentKey = Permissions.Dashboard OrElse _currentKey = Permissions.AddService Then
+            ' These show or hide things by permission (links, Void bill) and hold no unsaved edits: build them again.
+            Dim key = _currentKey
+            Dim tab = If(TryCast(_current, TabbedView)?.CurrentTab, 0)
+            _currentKey = Nothing
+            ShowModule(key, tab)
+        End If
+        Toast.Show("An Admin changed what your account can open.", ToastKind.Info)
     End Sub
 
     Protected Overrides Function ProcessCmdKey(ByRef msg As Message, keyData As Keys) As Boolean
@@ -177,7 +268,7 @@ Public Class MainForm
         ShowModule(key, tab)
     End Sub
 
-    Private Sub ShowModule(key As String, Optional tab As Integer = 0)
+    Private Sub ShowModule(key As String, Optional tab As Integer = 0, Optional leaveWithoutAsking As Boolean = False)
         Dim info = AllModules.FirstOrDefault(Function(m) m.Key = key)
         If info Is Nothing Then Return
         ' Re-check here, not only when building the sidebar.
@@ -190,7 +281,7 @@ Public Class MainForm
             If tab > 0 Then TryCast(_current, TabbedView)?.SelectTab(tab)
             Return
         End If
-        If Not CurrentViewCanLeave() Then Return
+        If Not leaveWithoutAsking AndAlso Not CurrentViewCanLeave() Then Return
         _currentKey = key
         For Each b In _nav
             b.IsActive = b.Key = key
@@ -263,6 +354,7 @@ Public Class MainForm
         RemoveHandler AppEvents.StudioChanged, AddressOf OnStudioChanged
         RemoveHandler AppEvents.CurrentUserChanged, AddressOf OnCurrentUserChanged
         _clock.Stop()
+        _accessTimer.Stop()
         MyBase.OnFormClosed(e)
     End Sub
 
@@ -270,6 +362,7 @@ Public Class MainForm
         If disposing Then
             _slideTween.Dispose()
             _clock.Dispose()
+            _accessTimer.Dispose()
         End If
         MyBase.Dispose(disposing)
     End Sub

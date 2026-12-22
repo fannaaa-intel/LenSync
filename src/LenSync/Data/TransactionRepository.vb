@@ -51,21 +51,44 @@ Namespace Data
             End Using
         End Sub
 
-        ''' <summary>Sales newest first. <paramref name="fromDate"/> Nothing = all dates.</summary>
-        Public Shared Function List(fromDate As DateTime?, Optional limit As Integer = 1000) As List(Of SaleSummary)
+        ''' <summary>
+        ''' Where a GCash/Maya reference number is already recorded ("receipt AR-2026-000012 (Ana Cruz)" or "the downpayment
+        ''' of BK-2026-0004 (Ana Cruz)"), or "" if it's new. Voided receipts don't count.
+        ''' </summary>
+        Public Shared Function ReferenceUsedOn(conn As MySqlConnection, tx As MySqlTransaction, method As String, reference As String) As String
+            If String.IsNullOrEmpty(reference) Then Return ""
+            Const sql As String =
+                "SELECT CONCAT('receipt ', t.receipt_no, ' (', b.customer_name, ')') FROM transactions t JOIN bookings b ON b.id = t.booking_id " &
+                "WHERE t.payment_method = @m AND t.reference_no = @r AND t.status = 'Completed' " &
+                "UNION ALL SELECT CONCAT('the downpayment of ', booking_no, ' (', customer_name, ')') FROM bookings " &
+                "WHERE downpayment_method = @m AND downpayment_ref = @r AND downpayment > 0 LIMIT 1"
+            Using cmd = Db.Command(conn, sql, tx, Db.P("@m", method), Db.P("@r", reference))
+                Return If(Db.ConvertValue(Of String)(cmd.ExecuteScalar()), "")
+            End Using
+        End Function
+
+        ''' <summary>
+        ''' Sales newest first. <paramref name="fromDate"/> Nothing = all dates. <paramref name="search"/> (optional) matches the
+        ''' receipt no., customer, booking no. or payment reference.
+        ''' </summary>
+        Public Shared Function List(fromDate As DateTime?, Optional limit As Integer = BookingRepository.ListLimit,
+                                    Optional search As String = "") As List(Of SaleSummary)
             Dim sql =
-                "SELECT t.id, t.receipt_no, t.created_at, b.customer_name, b.booking_no, t.payment_method, t.total, t.balance_due, " &
-                "u.full_name AS cashier, t.status FROM transactions t " &
-                "JOIN bookings b ON b.id = t.booking_id JOIN users u ON u.id = t.cashier_id" &
-                If(fromDate.HasValue, " WHERE t.created_at >= @from", "") &
+                "SELECT t.id, t.receipt_no, t.created_at, b.customer_name, b.booking_no, t.payment_method, IFNULL(t.reference_no, '') AS reference_no, " &
+                "t.total, t.balance_due, u.full_name AS cashier, t.status FROM transactions t " &
+                "JOIN bookings b ON b.id = t.booking_id JOIN users u ON u.id = t.cashier_id WHERE 1 = 1" &
+                If(fromDate.HasValue, " AND t.created_at >= @from", "") &
+                If(String.IsNullOrWhiteSpace(search), "",
+                   " AND (t.receipt_no LIKE @q OR b.customer_name LIKE @q OR b.booking_no LIKE @q OR t.reference_no LIKE @q)") &
                 " ORDER BY t.created_at DESC, t.id DESC LIMIT @limit"
-            Dim limitParam = Db.P("@limit", Math.Max(1, Math.Min(1000, limit)))
-            Dim rows = If(fromDate.HasValue, Db.Query(sql, Db.P("@from", fromDate.Value), limitParam), Db.Query(sql, limitParam))
-            Return rows.Rows.Cast(Of DataRow)().Select(
+            Dim params As New List(Of MySqlParameter) From {Db.P("@limit", Math.Max(1, Math.Min(BookingRepository.ListLimit, limit)))}
+            If fromDate.HasValue Then params.Add(Db.P("@from", fromDate.Value))
+            If Not String.IsNullOrWhiteSpace(search) Then params.Add(Db.P("@q", Db.LikeText(search)))
+            Return Db.Query(sql, params.ToArray()).Rows.Cast(Of DataRow)().Select(
                 Function(r) New SaleSummary With {
                     .Id = Db.Int(r, "id"), .ReceiptNo = Db.Str(r, "receipt_no"), .CreatedAt = Convert.ToDateTime(r("created_at")),
                     .CustomerName = Db.Str(r, "customer_name"), .BookingNo = Db.Str(r, "booking_no"),
-                    .PaymentMethod = Db.Str(r, "payment_method"), .Total = Convert.ToDecimal(r("total")),
+                    .PaymentMethod = Db.Str(r, "payment_method"), .ReferenceNo = Db.Str(r, "reference_no"), .Total = Convert.ToDecimal(r("total")),
                     .BalanceDue = Convert.ToDecimal(r("balance_due")), .CashierName = Db.Str(r, "cashier"), .Status = Db.Str(r, "status")}).ToList()
         End Function
 

@@ -249,7 +249,7 @@ Namespace Core
                 Auth.SendCodeEmail(admin, code, "admin approval",
                                    "Someone is giving a LENSYNC account the Admin role with your login. If it wasn't you, change your password now.")
             Catch ex As Exception
-                PasswordResetRepository.Retire(resetId)
+                PasswordResetRepository.Discard(resetId)
                 AppLog.Write(ex, "Sending admin approval code")
                 Return Unavailable(admin, "The code email could not be sent (no internet, or the email settings are wrong).")
             End Try

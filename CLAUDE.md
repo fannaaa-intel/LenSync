@@ -390,6 +390,20 @@ for their look only; never edit them from here.
     Discard (U19, U26). **103/103 pass**, layout sweep clean at 1032x640 and 1366x768. Manual sections/screenshots to update:
     `docs/MANUAL-UPDATES-2026-12.md` (docs/LENSYNC-User-Manual.docx not rewritten yet; do it only when asked).
 
+### Review pass (2026-12-22): bug fixes and small improvements, no schema change
+
+- **E-wallet reference used twice:** `Billing.CompleteSale` and `BookingAdmin.RecordDownpayment` refuse a GCash/Maya reference that is
+  already on another receipt or downpayment (`TransactionRepository.ReferenceUsedOn`) unless `AllowReusedReference`; the screen asks
+  with `FormErrors.ConfirmReusedReference` ("Check the number" / "Record anyway") and the reuse goes to the audit log.
+- **Search past the newest 1,000 rows:** Bookings and Sales load `ListLimit` rows; when the list was cut, typing also searches the
+  database (350 ms pause, `Db.LikeText`). Both also find a reference number.
+- `StudioAdmin.SaveStudio/SaveEmail` save all settings + audit in one transaction (`AppSettings.SetValue/SetSecret(conn, tx, ...)`);
+  old pictures are deleted only after the commit.
+- `PasswordResetRepository.Discard`: a code whose email failed no longer blocks "Send again" for 60 seconds.
+- `BookingAdmin.CreateWalkIn` skips booking numbers the booking system already used.
+- Never measure time with `Environment.TickCount` (it wraps after 24.9 days of Windows uptime): use `Stopwatch`.
+- Regression checks L30-L34, U06b, U06c (**110/110 pass**). Run it once at a time: every run rebuilds the same `lensync_test`.
+
 ## Default seed login (development only)
 
 - Username `admin` / password `Admin@123` — force change on first login.

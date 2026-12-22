@@ -151,6 +151,16 @@ Public Class DownpaymentDialog
         SetBusy(True, "Saving...")
         Dim result = Await Task.Run(Function() BookingAdmin.RecordDownpayment(req))
         SetBusy(False)
+        If FormErrors.IsReusedReference(result) Then
+            If Not FormErrors.ConfirmReusedReference(result) Then
+                _txtRef.Focus()
+                Return False
+            End If
+            req.AllowReusedReference = True
+            SetBusy(True, "Saving...")
+            result = Await Task.Run(Function() BookingAdmin.RecordDownpayment(req))
+            SetBusy(False)
+        End If
         Dim fields As New Dictionary(Of String, Control) From {{"amount", _txtAmount}, {"method", _method}, {"reference", _txtRef}}
         If FormErrors.Show(result, fields) Then
             Shake()

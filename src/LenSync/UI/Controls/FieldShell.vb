@@ -16,7 +16,9 @@ Namespace UI.Controls
         Private _focusT As Double
         Private _hover As Boolean
         Private _popup As PopupHost
-        Private _closedAt As Integer
+        ''' <summary>Runs from the moment the popup closed. Not Environment.TickCount: that turns negative after 24.9 days of
+        ''' Windows uptime, and then no drop-down opened by mouse anymore.</summary>
+        Private _sinceClosed As Stopwatch
 
         Protected Sub New()
             SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or
@@ -66,7 +68,7 @@ Namespace UI.Controls
         Private Sub OnPopupClosed(sender As Object, e As ToolStripDropDownClosedEventArgs)
             Dim p = _popup
             _popup = Nothing
-            _closedAt = Environment.TickCount
+            _sinceClosed = Stopwatch.StartNew()
             If p IsNot Nothing Then
                 RemoveHandler p.Closed, AddressOf OnPopupClosed
                 ' Dispose after the close finishes (we're inside its event).
@@ -82,7 +84,7 @@ Namespace UI.Controls
             If e.Button <> MouseButtons.Left OrElse Not Enabled Then Return
             Focus()
             ' The click that closed the popup (outside it) must not reopen it at once.
-            If Environment.TickCount - _closedAt < 200 Then Return
+            If _sinceClosed IsNot Nothing AndAlso _sinceClosed.ElapsedMilliseconds < 200 Then Return
             OpenPopup()
         End Sub
 

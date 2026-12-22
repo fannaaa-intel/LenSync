@@ -2,6 +2,7 @@ Option Strict On
 Option Explicit On
 Option Infer On
 
+Imports LenSync.Core
 Imports LenSync.Models
 
 Namespace UI.Dialogs
@@ -29,6 +30,17 @@ Namespace UI.Dialogs
             If general.Count > 0 Then LsDialog.Warning(String.Join(Environment.NewLine, general), "Please check")
             first?.Focus()
             Return True
+        End Function
+
+        ''' <summary>The save stopped only because the GCash/Maya reference number is already on another record.</summary>
+        Public Shared Function IsReusedReference(result As AdminResult) As Boolean
+            Return result IsNot Nothing AndAlso result.Errors.Any(Function(e) e.Key = BookingAdmin.ReusedReferenceKey)
+        End Function
+
+        ''' <summary>Asks before recording a reference number twice. "Check the number" is the safe, focused choice.</summary>
+        Public Shared Function ConfirmReusedReference(result As AdminResult) As Boolean
+            Return LsDialog.ConfirmDiscard(result.Errors.First(Function(e) e.Key = BookingAdmin.ReusedReferenceKey).Value,
+                                           "Reference number already used", "Check the number", "Record anyway")
         End Function
 
     End Class

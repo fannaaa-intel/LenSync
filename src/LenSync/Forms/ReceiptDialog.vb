@@ -20,6 +20,7 @@ Public Class ReceiptDialog
     Private ReadOnly _receipt As Receipt
     Private ReadOnly _pageH As Single
     Private _preview As Bitmap
+    Private _previewWidth As Integer
 
     Public Sub New(receipt As Receipt, afterSale As Boolean, changeAmount As Decimal)
         MyBase.New(If(afterSale, "Payment saved", "Receipt"),
@@ -71,10 +72,11 @@ Public Class ReceiptDialog
         Dim g = e.Graphics
         Dim h = Body.Height - 2
         Dim w = CInt(h * InvoicePrinter.PageWidthPt / _pageH)
-        If _preview Is Nothing OrElse _preview.Width <> w Then
+        If _preview Is Nothing OrElse _previewWidth <> w Then
             _preview?.Dispose()
             Try
                 _preview = InvoicePrinter.RenderPreview(_receipt, w)
+                _previewWidth = w   ' the width asked for: the picture itself never gets narrower than its minimum
             Catch ex As Exception
                 AppLog.Write(ex, "Rendering receipt preview")
                 TextRenderer.DrawText(g, "The preview couldn't be drawn. You can still print the receipt.", Theme.Body, Body.ClientRectangle, Theme.Slate,
@@ -102,7 +104,16 @@ Public Class ReceiptDialog
         If printer Is Nothing Then Return False
         SetBusy(True, "Saving...")
         Dim id = _receipt.TransactionId
-        Await Task.Run(Function() Billing.RecordPrint(id, printer))
+        Try
+            Await Task.Run(Function() Billing.RecordPrint(id, printer))
+        Catch ex As Exception
+            ' The paper is already out: say so, or the cashier prints it a second time.
+            AppLog.Write(ex, "Recording the print of " & _receipt.ReceiptNo)
+            SetBusy(False)
+            LsDialog.Warning($"Receipt {_receipt.ReceiptNo} was sent to {printer}, but the print couldn't be recorded in the audit log. There's no need to print it again.",
+                             "Printed, not recorded")
+            Return True
+        End Try
         SetBusy(False)
         Toast.Show($"Receipt {_receipt.ReceiptNo} sent to {printer}.", ToastKind.Success)
         Return True

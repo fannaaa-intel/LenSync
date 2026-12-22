@@ -204,9 +204,18 @@ Public Class ForgotPasswordDialog
         _btnResend.Enabled = False
         Dim user = _username
         Dim mail = _email
-        Dim result = Await Task.Run(Function() Auth.RequestResetCode(user, mail))
-        SetBusy(False)
-        _btnResend.Enabled = True
+        Dim result As ResetRequestResult = Nothing
+        Try
+            result = Await Task.Run(Function() Auth.RequestResetCode(user, mail))
+        Catch ex As Exception
+            ' "Send a new code" has no form around it to catch this, and the card must not stay busy.
+            AppLog.Write(ex, "Requesting a reset code")
+            _notice.ShowMessage(Db.FriendlyMessage(ex), NoticeKind.Error)
+        Finally
+            SetBusy(False)
+            _btnResend.Enabled = True
+        End Try
+        If result Is Nothing Then Return
         If Not result.Ok Then
             _notice.ShowMessage(result.Message, NoticeKind.Error)
             Shake()

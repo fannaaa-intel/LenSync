@@ -21,10 +21,10 @@ Namespace Data
         Private Sub New()
         End Sub
 
-        ''' <summary>Seconds since this user's last code request, or Nothing if they never asked.</summary>
+        ''' <summary>Seconds since this user's last code that was really sent (see <see cref="Discard"/>), or Nothing.</summary>
         Public Shared Function SecondsSinceLastRequest(userId As Integer, Optional purpose As String = PurposePasswordReset) As Integer?
             Dim t = Db.Query("SELECT TIMESTAMPDIFF(SECOND, MAX(created_at), NOW()) AS secs FROM password_resets " &
-                             "WHERE user_id = @u AND purpose = @p", Db.P("@u", userId), Db.P("@p", purpose))
+                             "WHERE user_id = @u AND purpose = @p AND expires_at > created_at", Db.P("@u", userId), Db.P("@p", purpose))
             Dim v = t.Rows(0)("secs")
             If TypeOf v Is DBNull Then Return Nothing
             Return Convert.ToInt32(v)
@@ -49,8 +49,12 @@ Namespace Data
                 End Function)
         End Function
 
-        Public Shared Sub Retire(resetId As Integer)
-            Db.Execute("UPDATE password_resets SET used_at = NOW() WHERE id = @id AND used_at IS NULL", Db.P("@id", resetId))
+        ''' <summary>
+        ''' The code's email could not be sent: the code can't be used and doesn't count for the "please wait" limit
+        ''' (expires_at = created_at marks it), so the user can try again at once.
+        ''' </summary>
+        Public Shared Sub Discard(resetId As Integer)
+            Db.Execute("UPDATE password_resets SET used_at = NOW(), expires_at = created_at WHERE id = @id AND used_at IS NULL", Db.P("@id", resetId))
         End Sub
 
         ''' <summary>The user's newest unused code, or Nothing.</summary>

@@ -406,6 +406,16 @@ Public Class BillingDialog
         SetBusy(True, "Saving...")
         Dim result = Await Task.Run(Function() Billing.CompleteSale(request))
         SetBusy(False)
+        If FormErrors.IsReusedReference(result) Then
+            If Not FormErrors.ConfirmReusedReference(result) Then
+                _txtRef.Focus()
+                Return False
+            End If
+            request.AllowReusedReference = True
+            SetBusy(True, "Saving...")
+            result = Await Task.Run(Function() Billing.CompleteSale(request))
+            SetBusy(False)
+        End If
         If FormErrors.Show(result, fields) Then
             Shake()
             Return False

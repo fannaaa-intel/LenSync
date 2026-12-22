@@ -28,8 +28,14 @@ Namespace Data
             "IFNULL(b.closed_reason, '') AS closed_reason, b.closed_at, b.source, b.created_at " &
             "FROM bookings b LEFT JOIN packages p ON p.id = b.package_id WHERE b.is_active = 1 AND b.status <> 'Pending'"
 
-        ''' <summary>Bookings for the list. Open (to bill) comes soonest first; history comes newest first.</summary>
-        Public Shared Function List(filter As BookingFilter) As List(Of Booking)
+        ''' <summary>Most rows a list loads at once. A search on a longer list asks the database again.</summary>
+        Public Const ListLimit As Integer = 1000
+
+        ''' <summary>
+        ''' Bookings for the list. Open (to bill) comes soonest first; history comes newest first.
+        ''' <paramref name="search"/> (optional) matches the customer, booking no., contact no., package or downpayment reference.
+        ''' </summary>
+        Public Shared Function List(filter As BookingFilter, Optional search As String = "") As List(Of Booking)
             Dim where As String
             Dim order = "b.schedule_at DESC, b.id DESC"
             Select Case filter
@@ -41,7 +47,12 @@ Namespace Data
                 Case BookingFilter.Voided : where = " AND b.status = 'Voided'"
                 Case Else : where = ""
             End Select
-            Return Db.Query($"{SelectSql}{where} ORDER BY {order} LIMIT 1000").Rows.Cast(Of DataRow)().Select(AddressOf Map).ToList()
+            Dim params As New List(Of MySqlParameter)
+            If Not String.IsNullOrWhiteSpace(search) Then
+                where &= " AND (b.customer_name LIKE @q OR b.booking_no LIKE @q OR b.contact_no LIKE @q OR p.name LIKE @q OR b.downpayment_ref LIKE @q)"
+                params.Add(Db.P("@q", Db.LikeText(search)))
+            End If
+            Return Db.Query($"{SelectSql}{where} ORDER BY {order} LIMIT {ListLimit}", params.ToArray()).Rows.Cast(Of DataRow)().Select(AddressOf Map).ToList()
         End Function
 
         ''' <summary>Approved bookings waiting for payment, soonest shoot first.</summary>
@@ -89,6 +100,13 @@ Namespace Data
                 .Status = Db.Str(r, "status"), .Source = Db.Str(r, "source"), .Notes = Db.Str(r, "notes"),
                 .ClosedReason = Db.Str(r, "closed_reason"), .ClosedAt = Db.NullableDate(r, "closed_at"),
                 .CreatedAt = Convert.ToDateTime(r("created_at"))}
+        End Function
+
+        ''' <summary>True if any booking (hidden and Pending ones too) already has this number.</summary>
+        Public Shared Function NumberExists(conn As MySqlConnection, tx As MySqlTransaction, bookingNo As String) As Boolean
+            Using cmd = Db.Command(conn, "SELECT 1 FROM bookings WHERE booking_no = @no LIMIT 1", tx, Db.P("@no", bookingNo))
+                Return cmd.ExecuteScalar() IsNot Nothing
+            End Using
         End Function
 
         ''' <summary>A walk-in: an Approved booking for right now, no downpayment, source Walk-in. Returns the id.</summary>

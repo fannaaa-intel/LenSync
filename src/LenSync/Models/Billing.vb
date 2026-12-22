@@ -161,6 +161,8 @@ Namespace Models
         Public Property Amount As Decimal
         Public Property Method As String = ""
         Public Property ReferenceNo As String = ""
+        ''' <summary>The user was told this reference is already recorded elsewhere and chose to go on (audited).</summary>
+        Public Property AllowReusedReference As Boolean
     End Class
 
     ''' <summary>One line on a bill (and on transaction_items once saved).</summary>
@@ -212,6 +214,8 @@ Namespace Models
         Public Property Discount As Discount
         Public Property PaymentMethod As String = PaymentMethods.Cash
         Public Property ReferenceNo As String = ""
+        ''' <summary>The cashier was told this reference is already recorded elsewhere and chose to go on (audited).</summary>
+        Public Property AllowReusedReference As Boolean
         Public Property AmountTendered As Decimal
         ''' <summary>The balance the cashier saw; the save stops if prices changed meanwhile.</summary>
         Public Property ExpectedBalance As Decimal
@@ -246,6 +250,8 @@ Namespace Models
         Public Property CustomerName As String = ""
         Public Property BookingNo As String = ""
         Public Property PaymentMethod As String = ""
+        ''' <summary>GCash/Maya reference ("" for cash).</summary>
+        Public Property ReferenceNo As String = ""
         Public Property Total As Decimal
         Public Property BalanceDue As Decimal
         Public Property CashierName As String = ""

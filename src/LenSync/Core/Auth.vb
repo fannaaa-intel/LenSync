@@ -178,7 +178,7 @@ Namespace Core
                 SendCodeEmail(user, code, "password reset",
                               "If you did not ask to reset your password, ignore this email; your password stays the same.")
             Catch ex As Exception
-                PasswordResetRepository.Retire(resetId)
+                PasswordResetRepository.Discard(resetId)
                 AppLog.Write(ex, "Sending password reset email")
                 Return Fail("The email could not be sent. Check the internet connection and try again, or ask the Admin to reset your password.")
             End Try

@@ -223,7 +223,7 @@ static class Program
         var t = Billing.Compute(lines, null, start.Booking.Downpayment, start.TaxRate);
         var req = new SaleRequest
         {
-            BookingId = b.Id, Lines = lines, PaymentMethod = method, ReferenceNo = method == "Cash" ? "" : "GC12345678",
+            BookingId = b.Id, Lines = lines, PaymentMethod = method, ReferenceNo = method == "Cash" ? "" : "GC-BILL-" + b.Id.ToString("0000"),   // one number per payment
             AmountTendered = tendered > 0 ? tendered : t.BalanceDue, ExpectedBalance = expectedOverride ?? t.BalanceDue
         };
         return Billing.CompleteSale(req);
@@ -630,6 +630,106 @@ static class Program
             return problems.Count == 0 && pagesSeen >= 2 ? $"short report: signature at {shortY + 6:0}pt; up to {pagesSeen} pages ok" : "FAIL " + string.Join("; ", problems.Take(3));
         });
 
+        // ---- 2026-12-22 review: fixes and additions
+        H.Try("L30", "REL", "reset code: when the email can't be sent, trying again isn't refused with 'a code was just sent'", () =>
+        {
+            Db.Execute("UPDATE users SET email='admin@example.com' WHERE id=@id", Db.P("@id", adminId));
+            Db.Execute("DELETE FROM password_resets WHERE user_id=@id", Db.P("@id", adminId));   // L96 stored one
+            AppSettings.SetValue(AppSettings.SmtpHost, "127.0.0.1"); AppSettings.SetValue(AppSettings.SmtpPort, "1");
+            AppSettings.SetValue(AppSettings.SmtpUser, "studio@example.com"); AppSettings.SetSecret(AppSettings.SmtpPassword, "not-a-real-one");
+            try
+            {
+                var a = Auth.RequestResetCode("admin", "admin@example.com");
+                var b = Auth.RequestResetCode("admin", "admin@example.com");
+                var dead = PasswordResetRepository.GetLatestUnused(adminId) == null;
+                // A code that was really sent still makes the next request wait.
+                PasswordResetRepository.Create(adminId, Passwords.HashResetCode("112233"), Passwords.ResetCodeMinutes);
+                var c = Auth.RequestResetCode("admin", "admin@example.com");
+                var ok = !a.Ok && !b.Ok && a.Message.Contains("could not be sent") && b.Message == a.Message && dead && !c.Ok && c.Message.Contains("just sent");
+                return (ok ? "" : "FAIL ") + $"1: {a.Message} | 2: {b.Message} | after a sent one: {c.Message}";
+            }
+            finally
+            {
+                Db.Execute("UPDATE settings SET setting_value='' WHERE setting_key IN ('smtp_user','smtp_password')");
+                Db.Execute("DELETE FROM password_resets WHERE user_id=@id", Db.P("@id", adminId));
+            }
+        });
+        H.Try("L31", "REL", "studio settings save all or nothing: a failure on the way keeps the old name, logo file and settings", () =>
+        {
+            var before = StudioAdmin.LoadStudio();
+            var pic = Path.Combine(Path.GetTempPath(), "lensync-test-logo2.png");
+            using (var bmp = new Bitmap(120, 80)) { using (var g = Graphics.FromImage(bmp)) g.Clear(Color.Navy); bmp.Save(pic); }
+            var info = StudioAdmin.LoadStudio();
+            if (!StudioAdmin.SaveStudio(info, pic, null).Ok) return "FAIL first logo not saved";
+            var logo1 = StudioAdmin.LoadStudio().LogoPath;
+            var files = Directory.GetFiles(StudioAdmin.BrandingFolder).Length;
+            var threw = false;
+            Db.Execute("RENAME TABLE audit_logs TO audit_logs_away");   // the last write of the save fails
+            try { info.BusinessName = "Half Saved Studio"; StudioAdmin.SaveStudio(info, pic, null); }
+            catch (Exception) { threw = true; }
+            finally { Db.Execute("RENAME TABLE audit_logs_away TO audit_logs"); }
+            var after = StudioAdmin.LoadStudio();
+            var kept = threw && after.BusinessName == before.BusinessName && after.LogoPath == logo1 && File.Exists(logo1) && Directory.GetFiles(StudioAdmin.BrandingFolder).Length == files;
+            // Replacing works again and removes the old file; then put things back.
+            info.BusinessName = before.BusinessName;
+            var replaced = StudioAdmin.SaveStudio(info, pic, null).Ok; var logo2 = StudioAdmin.LoadStudio().LogoPath;
+            var swapped = replaced && logo2 != logo1 && File.Exists(logo2) && !File.Exists(logo1);
+            StudioAdmin.SaveStudio(info, "", null);
+            return kept && swapped && !File.Exists(logo2) ? "kept " + before.BusinessName : $"FAIL threw {threw} name '{after.BusinessName}' kept {kept} swapped {swapped}";
+        });
+        H.Try("L32", "REL", "walk-in skips a booking number the booking system already used", () =>
+        {
+            var year = DateTime.Now.Year;
+            var last = (int)H.Dec("SELECT last_no FROM doc_sequences WHERE doc_type='BK' AND seq_year=@y", "@y", year);
+            var pk = BookingAdmin.ActivePackages()[0].Id;
+            Db.Execute("INSERT INTO bookings (booking_no, customer_name, package_id, schedule_at, status) VALUES (@n, 'From Booking System', @p, NOW(), 'Pending')",
+                Db.P("@n", $"BK-{year}-{last + 1:0000}"), Db.P("@p", pk));
+            var r = BookingAdmin.CreateWalkIn("Number Skipper", "0917 555 0102", pk);
+            if (!r.Ok) return "FAIL " + r.Errors[0].Value;
+            var no = H.Str("SELECT booking_no FROM bookings WHERE id=@id", "@id", (int)r.Value);
+            Db.Execute("DELETE FROM bookings WHERE customer_name IN ('From Booking System', 'Number Skipper')");
+            return no == $"BK-{year}-{last + 2:0000}" ? no : "FAIL " + no;
+        });
+        H.Try("L33", "SEC", "an e-wallet reference already on a receipt or downpayment is refused until confirmed, and the reuse is audited", () =>
+        {
+            var pk = BookingAdmin.ActivePackages()[0];
+            var one = (int)BookingAdmin.CreateWalkIn("Reuse One", "0917 555 0103", pk.Id).Value;
+            var two = (int)BookingAdmin.CreateWalkIn("Reuse Two", "0917 555 0104", pk.Id).Value;
+            var sale = Bill(BookingAdmin.List(BookingFilter.All).First(x => x.Id == one), method: "GCash");
+            var used = "GC-BILL-" + one.ToString("0000");
+            var req = new DownpaymentRequest { BookingId = two, Amount = 100m, Method = "GCash", ReferenceNo = used.ToLowerInvariant() };
+            var no = BookingAdmin.RecordDownpayment(req);
+            var saved = H.Dec("SELECT downpayment FROM bookings WHERE id=@id", "@id", two);
+            var maya = H.Str("SELECT IF(COUNT(*)=0,'','x') FROM transactions WHERE payment_method='Maya' AND reference_no=@r", "@r", used);
+            req.AllowReusedReference = true;
+            var yes = BookingAdmin.RecordDownpayment(req);
+            var audit = H.Str("SELECT details FROM audit_logs WHERE action='DOWNPAYMENT' AND entity_id=@id ORDER BY id DESC LIMIT 1", "@id", two);
+            // The balance of the same booking, paid with that number again, is stopped too.
+            var start = Billing.StartBill(two); var lines = Billing.InitialLines(start.Booking);
+            var t = Billing.Compute(lines, null, start.Booking.Downpayment, start.TaxRate);
+            var again = Billing.CompleteSale(new SaleRequest { BookingId = two, Lines = lines, PaymentMethod = "GCash", ReferenceNo = used, AmountTendered = t.BalanceDue, ExpectedBalance = t.BalanceDue });
+            var found = Billing.ListSales(SalesRange.All, used).Count;
+            Billing.VoidBill(two, "Regression clean-up");
+            var ok = sale.Ok && !no.Ok && no.Errors[0].Key == BookingAdmin.ReusedReferenceKey && no.Errors[0].Value.Contains("receipt AR-") && saved == 0m &&
+                     yes.Ok && audit.Contains("already used on receipt") && !again.Ok && again.Errors[0].Key == BookingAdmin.ReusedReferenceKey && found == 1 && maya == "";
+            return (ok ? "" : "FAIL ") + $"{(no.Ok ? "OK?!" : no.Errors[0].Value)} | audit: {audit} | balance: {(again.Ok ? "OK?!" : again.Errors[0].Key)} | sales found by ref: {found}";
+        });
+        H.Try("L34", "FS", "a search reaches bookings older than the 1,000 a list loads; % and _ are plain text", () =>
+        {
+            var values = string.Join(",", Enumerable.Range(1, 1005).Select(i => $"('OLD-{i:0000}','Old Client {i:0000}','2019-01-01' + INTERVAL {i} DAY,'Cancelled')"));
+            Db.Execute("INSERT INTO bookings (booking_no, customer_name, schedule_at, status) VALUES " + values);
+            try
+            {
+                var list = BookingAdmin.List(BookingFilter.Cancelled);
+                var missing = list.All(b => b.BookingNo != "OLD-0001");
+                var hit = BookingAdmin.List(BookingFilter.Cancelled, "client 0001");
+                var wild = BookingAdmin.List(BookingFilter.Cancelled, "%").Count + BookingAdmin.List(BookingFilter.Cancelled, "Old_Client").Count;
+                return list.Count == BookingAdmin.ListLimit && missing && hit.Count == 1 && hit[0].BookingNo == "OLD-0001" && wild == 0
+                    ? $"{list.Count} loaded, search found {hit[0].BookingNo}" : $"FAIL loaded {list.Count} missing {missing} hits {hit.Count} wild {wild}";
+            }
+            finally { Db.Execute("DELETE FROM bookings WHERE booking_no LIKE 'OLD-%'"); }
+        });
+
         // ---- data for the UI part: one booking per flow, created here so the flows never depend on each other
         var pkg = BookingAdmin.ActivePackages().First(p => p.Name == "Family Portrait");
         // Approved bookings arrive from the booking system; here they are made as walk-ins (+ a downpayment).
@@ -649,12 +749,13 @@ static class Program
         idVoidTab = Make("Paolo Mendoza", true);
         idVoidDialog = Make("Andrea Reyes", true);
         idPay = Make("Jose Ramirez", true);
+        idReuse = Make("Liza Fernandez", false);
     }
 
     static int PendingId(string suffix) =>
         Convert.ToInt32(Db.Query("SELECT id FROM bookings WHERE booking_no LIKE @n", Db.P("@n", "%-" + suffix)).Rows[0][0]);
 
-    static int idDownpayUi, idVoidTab, idVoidDialog, idPay;
+    static int idDownpayUi, idVoidTab, idVoidDialog, idPay, idReuse;
 
     static bool SelectId(LsGrid g, int id, string what)
     {
@@ -872,6 +973,34 @@ static class Program
             var ok = (decimal)row["downpayment"] == 1000m && (string)row["downpayment_method"] == "Maya" && (string)row["downpayment_ref"] == "MY1234567890" && status == "Downpaid";
             return (ok ? "" : "FAIL ") + $"{row["downpayment"]} {row["downpayment_method"]} {row["downpayment_ref"]}; row {status}";
         });
+        // The same Maya number on another booking: "Check the number" keeps the card open, "Record anyway" saves.
+        SelectId(grid, idReuse, "reused reference booking");
+        bot.Expect("second downpayment, same ref", f =>
+        {
+            if (f.GetType().Name != "DownpaymentDialog") return false;
+            H.Field<Control>(f, "_txtAmount").Text = "500.00";
+            H.Field<LsChoice>(f, "_method").SelectedIndex = 1;
+            H.Field<LsChoice>(f, "_provider").SelectedIndex = 1;
+            H.Field<Control>(f, "_txtRef").Text = "MY1234567890";
+            H.ClickLater(H.Field<Control>(f, "PrimaryButton"));
+            return true;
+        });
+        bot.Expect("confirm second downpayment", Bot.Message("Record downpayment", true));
+        bot.Expect("reuse warning: check the number", Bot.Message("Reference number already used", false, f => H.Snap(f, "ui-reused-reference")));
+        bot.Expect("card still open: send it again", f =>
+        {
+            // Wait until the warning has faded out: it blocks the card for a user, but not for a posted click.
+            if (f.GetType().Name != "DownpaymentDialog" || Application.OpenForms.Cast<Form>().Any(x => x.GetType().Name == "LsDialogWindow")) return false;
+            H.Check("U06b", "USA", "reused reference: 'Check the number' keeps the card open and saves nothing",
+                H.Dec("SELECT downpayment FROM bookings WHERE id=@id", "@id", idReuse) == 0m, "ref '" + H.Field<Control>(f, "_txtRef").Text + "' still there");
+            H.ClickLater(H.Field<Control>(f, "PrimaryButton"));
+            return true;
+        });
+        bot.Expect("confirm again", Bot.Message("Record downpayment", true));
+        bot.Expect("reuse warning: record anyway", Bot.Message("Reference number already used", true));
+        H.Click(H.Field<Control>(bookings, "_btnDp"));
+        await WaitFor(() => bot.Pending == 0, 20000); await Wait(1200);
+        H.Check("U06c", "FS", "reused reference: 'Record anyway' saves it", bot.Pending == 0 && H.Dec("SELECT downpayment FROM bookings WHERE id=@id", "@id", idReuse) == 500m, $"{bot.Pending} steps left");
         // History: click the status pill.
         filter.SelectedIndex = 4; await Wait(900);
         grid.SelectWhere(o => ((Booking)o).BookingNo.EndsWith("0001"));

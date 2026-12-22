@@ -165,7 +165,7 @@ Namespace Core
             Return lines
         End Function
 
-        Public Shared Function ListSales(range As SalesRange) As List(Of SaleSummary)
+        Public Shared Function ListSales(range As SalesRange, Optional search As String = "") As List(Of SaleSummary)
             Session.Demand(Permissions.AddService)
             Dim from As DateTime? = Nothing
             Select Case range
@@ -173,7 +173,7 @@ Namespace Core
                 Case SalesRange.Last7Days : from = DateTime.Today.AddDays(-6)
                 Case SalesRange.Last30Days : from = DateTime.Today.AddDays(-29)
             End Select
-            Return TransactionRepository.List(from)
+            Return TransactionRepository.List(from, search:=search)
         End Function
 
         ''' <summary>A receipt with the studio's current details, or Nothing if the sale doesn't exist.</summary>
@@ -249,6 +249,10 @@ Namespace Core
                     If current Is Nothing OrElse current.Status <> BookingStatus.Approved OrElse current.Downpayment <> booking.Downpayment Then
                         Return AdminResult.Fail("", "Someone else just billed or changed this booking. Refresh the list and check it.")
                     End If
+                    Dim reusedOn = TransactionRepository.ReferenceUsedOn(conn, tx, method, reference)
+                    If reusedOn.Length > 0 AndAlso Not req.AllowReusedReference Then
+                        Return AdminResult.Fail(BookingAdmin.ReusedReferenceKey, BookingAdmin.ReusedReferenceMessage(method, reference, reusedOn))
+                    End If
                     Dim receiptNo = Db.NextDocumentNo(conn, tx, "AR", 6)
                     Dim txId = TransactionRepository.Insert(conn, tx, receiptNo, booking.Id, totals, d, method, reference, tendered, change, Session.CurrentUserId)
                     For Each l In lines
@@ -260,7 +264,8 @@ Namespace Core
                                    If(totals.TaxAmount > 0D, $" incl. tax {FormatRate(totals.TaxRate)} {Money.Format(totals.TaxAmount)}", "") & ", " &
                                    $"downpayment {Money.Format(totals.Downpayment)}, paid {Money.Format(totals.BalanceDue)} via {method}" &
                                    If(reference.Length > 0, $" (ref {reference})", "") &
-                                   If(method = PaymentMethods.Cash, $", received {Money.Format(tendered)}, change {Money.Format(change)}", ""))
+                                   If(method = PaymentMethods.Cash, $", received {Money.Format(tendered)}, change {Money.Format(change)}", "") &
+                                   If(reusedOn.Length > 0, $". Reference number already used on {reusedOn}, recorded anyway", ""))
                     If d IsNot Nothing Then
                         AuditLog.Write(conn, tx, AuditActions.Discount, "transactions", txId,
                                        $"{receiptNo}: {DescribeDiscount(d)} = -{Money.Format(totals.DiscountAmount)} on {Money.Format(totals.Subtotal)}. Reason: {d.Reason}")

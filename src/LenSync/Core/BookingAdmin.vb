@@ -41,6 +41,13 @@ Namespace Core
             Return Nothing
         End Function
 
+        ''' <summary>Error key of "this reference number is already recorded": the screen asks, then sends AllowReusedReference.</summary>
+        Public Const ReusedReferenceKey As String = "reusedReference"
+
+        Public Shared Function ReusedReferenceMessage(method As String, reference As String, usedOn As String) As String
+            Return $"{method} reference {reference} is already recorded on {usedOn}. Every {method} payment has its own number, so check the customer's receipt first."
+        End Function
+
         ''' <summary>E-wallet reference numbers: letters, digits and dashes (spaces are removed), 6-30 characters.</summary>
         Public Shared Function NormalizeReference(reference As String) As String
             Return If(reference, "").Replace(" ", "").Trim().ToUpperInvariant()
@@ -68,9 +75,12 @@ Namespace Core
         End Function
 
         ' ================================================================ queries
-        Public Shared Function List(filter As BookingFilter) As List(Of Booking)
+        ''' <summary>Most rows the Bookings and Sales lists load at once.</summary>
+        Public Const ListLimit As Integer = BookingRepository.ListLimit
+
+        Public Shared Function List(filter As BookingFilter, Optional search As String = "") As List(Of Booking)
             Session.Demand(Permissions.AddService)
-            Return BookingRepository.List(filter)
+            Return BookingRepository.List(filter, search)
         End Function
 
         ''' <summary>Packages a walk-in can be billed for (active ones).</summary>
@@ -102,7 +112,11 @@ Namespace Core
 
             Dim newId = Db.InTransaction(Of Integer)(
                 Function(conn, tx)
+                    ' The booking system writes its own rows to this table: skip any number it already used.
                     Dim no = Db.NextDocumentNo(conn, tx, "BK", 4)
+                    While BookingRepository.NumberExists(conn, tx, no)
+                        no = Db.NextDocumentNo(conn, tx, "BK", 4)
+                    End While
                     Dim id = BookingRepository.InsertWalkIn(conn, tx, no, customerName, contactNo, package.Id, Session.CurrentUserId)
                     AuditLog.Write(conn, tx, AuditActions.WalkInCreate, "bookings", id,
                                    $"{no} walk-in for {customerName}: {package.Name} ({Money.Format(package.Price)})")
@@ -141,12 +155,17 @@ Namespace Core
                     If current.Downpayment > 0D Then Return AdminResult.Fail("", "A downpayment was already recorded on this booking. Refresh the list.")
                     ' The package price is re-checked under the lock (it may have changed since the dialog opened).
                     If req.Amount > current.PackagePrice Then Return AdminResult.Fail("amount", $"Can't exceed the package price ({Money.Format(current.PackagePrice)}).")
+                    Dim reusedOn = TransactionRepository.ReferenceUsedOn(conn, tx, method, reference)
+                    If reusedOn.Length > 0 AndAlso Not req.AllowReusedReference Then
+                        Return AdminResult.Fail(ReusedReferenceKey, ReusedReferenceMessage(method, reference, reusedOn))
+                    End If
                     If Not BookingRepository.RecordDownpayment(conn, tx, current.Id, req.Amount, method, reference) Then
                         Return AdminResult.Fail("", "Someone else just changed this booking. Refresh the list and check it.")
                     End If
                     AuditLog.Write(conn, tx, AuditActions.Downpayment, "bookings", current.Id,
                                    $"{current.BookingNo} ({current.CustomerName}): downpayment {Money.Format(req.Amount)} via {method}" &
-                                   If(reference.Length > 0, $" (ref {reference})", "") & $" of {Money.Format(current.PackagePrice)}")
+                                   If(reference.Length > 0, $" (ref {reference})", "") & $" of {Money.Format(current.PackagePrice)}" &
+                                   If(reusedOn.Length > 0, $". Reference number already used on {reusedOn}, recorded anyway", ""))
                     Return AdminResult.Success(current.Id)
                 End Function)
         End Function

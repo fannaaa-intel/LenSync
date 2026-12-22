@@ -28,6 +28,10 @@ Namespace Modules.AddService
         Private ReadOnly _btnDp As New LsButton("Record downpayment", ButtonVariant.Secondary)
         Private ReadOnly _btnHistory As New LsButton("History", ButtonVariant.Secondary)
         Private _bookings As New List(Of Booking)
+        ''' <summary>The last unfiltered load reached BookingAdmin.ListLimit: older rows exist that aren't in memory.</summary>
+        Private _cut As Boolean
+        Private _loadNo As Integer
+        Private ReadOnly _searchTimer As New Timer() With {.Interval = 350}
         Private _busy As Boolean
 
         Public Sub New()
@@ -55,8 +59,15 @@ Namespace Modules.AddService
             _grid.AddStatusColumn("status", "Status", 19)
             Controls.AddRange({_search, _filter, _btnHistory, _btnDp, _btnBill, _grid})
 
-            AddHandler _search.TextChanged, Sub() Fill()
-            AddHandler _filter.SelectedIndexChanged, Sub() ReloadQuietly()
+            AddHandler _search.TextChanged, Sub() OnSearchChanged()
+            AddHandler _searchTimer.Tick, Sub()
+                                              _searchTimer.Stop()
+                                              ReloadQuietly()
+                                          End Sub
+            AddHandler _filter.SelectedIndexChanged, Sub()
+                                                         _cut = False   ' the new filter is loaded whole first
+                                                         ReloadQuietly()
+                                                     End Sub
             AddHandler _grid.SelectionChanged, Sub() UpdateButtons()
             AddHandler _grid.CellDoubleClick, Sub(s, e) If e.RowIndex >= 0 Then DefaultAction()
             ' Clicking the status pill opens the booking's history.
@@ -85,9 +96,17 @@ Namespace Modules.AddService
 
         Public Overrides Async Function ReloadAsync() As Task
             Dim filter = Filters(Math.Max(0, _filter.SelectedIndex))
-            Dim data = Await RunAsync(Function() BookingAdmin.List(filter), "Loading bookings")
-            If data Is Nothing Then Return
+            _loadNo += 1
+            Dim loadNo = _loadNo
+            Dim search = If(_cut, _search.Text.Trim(), "")
+            Dim data = Await RunAsync(Function() BookingAdmin.List(filter, search), "Loading bookings")
+            ' A newer load (another filter, more typing) is on its way: these rows would be the wrong ones.
+            If data Is Nothing OrElse loadNo <> _loadNo OrElse IsDisposed Then Return
             _bookings = data
+            If search.Length = 0 Then
+                _cut = data.Count >= BookingAdmin.ListLimit
+                If _cut AndAlso _search.Text.Trim().Length > 0 Then _searchTimer.Start()   ' look past the loaded rows too
+            End If
             PerformLayout()   ' the Reason column shows only for closed lists
             Fill()
         End Function
@@ -110,13 +129,24 @@ Namespace Modules.AddService
             Return b.DownpaymentMethod & If(b.DownpaymentRef.Length > 0, " · Ref " & b.DownpaymentRef, "")
         End Function
 
+        ''' <summary>
+        ''' Typing filters the rows on screen. When the list was cut at ListLimit, the match may be among the rows that
+        ''' weren't loaded, so the search is also sent to the database once the typing pauses.
+        ''' </summary>
+        Private Sub OnSearchChanged()
+            Fill()
+            _searchTimer.Stop()
+            If _cut Then _searchTimer.Start()
+        End Sub
+
         Private Sub Fill(Optional selectId As Integer = 0)
             Dim keepId = If(selectId <> 0, selectId, If(Selected?.Id, 0))
             Dim q = _search.Text.Trim()
             _grid.Rows.Clear()
             For Each b In _bookings
                 If q.Length > 0 AndAlso Not (Display.Has(b.CustomerName, q) OrElse Display.Has(b.BookingNo, q) OrElse
-                                             Display.Has(b.ContactNo, q) OrElse Display.Has(b.PackageName, q)) Then Continue For
+                                             Display.Has(b.ContactNo, q) OrElse Display.Has(b.PackageName, q) OrElse
+                                             Display.Has(b.DownpaymentRef, q)) Then Continue For
                 Dim dp = If(b.Downpayment > 0D, Money.Format(b.Downpayment), "—")
                 Dim reason = If(b.ClosedReason.Length > 0, b.ClosedReason, "—")
                 Dim i = _grid.Rows.Add(b.BookingNo, b.CustomerName, If(b.PackageName.Length > 0, b.PackageName, "—"),
@@ -209,6 +239,11 @@ Namespace Modules.AddService
             Using dlg As New BookingHistoryDialog(b, steps)
                 dlg.ShowCard()
             End Using
+        End Sub
+
+        Protected Overrides Sub Dispose(disposing As Boolean)
+            If disposing Then _searchTimer.Dispose()
+            MyBase.Dispose(disposing)
         End Sub
 
     End Class

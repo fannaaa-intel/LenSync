@@ -169,6 +169,11 @@ Namespace Core
             End Using
         End Function
 
+        ''' <summary>A "contains" pattern for LIKE; % and _ typed by the user match themselves.</summary>
+        Public Shared Function LikeText(text As String) As String
+            Return "%" & If(text, "").Trim().Replace("\", "\\").Replace("%", "\%").Replace("_", "\_") & "%"
+        End Function
+
         ' ---------------------------------------------------------------- diagnostics
         ''' <summary>Opens a connection and reads the server version. Returns False with a friendly message on failure.</summary>
         Public Shared Function TestConnection(ByRef message As String) As Boolean

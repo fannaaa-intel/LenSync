@@ -4,6 +4,7 @@ Option Infer On
 
 Imports System.Security.Cryptography
 Imports System.Text
+Imports MySql.Data.MySqlClient
 
 Namespace Core
 
@@ -40,10 +41,19 @@ Namespace Core
             Return If(String.IsNullOrEmpty(value), defaultValue, value)
         End Function
 
+        Private Const UpsertSql As String =
+            "INSERT INTO settings (setting_key, setting_value) VALUES (@key, @value) " &
+            "ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)"
+
         Public Shared Sub SetValue(key As String, value As String)
-            Db.Execute("INSERT INTO settings (setting_key, setting_value) VALUES (@key, @value) " &
-                       "ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
-                       Db.P("@key", key), Db.P("@value", value))
+            Db.Execute(UpsertSql, Db.P("@key", key), Db.P("@value", value))
+        End Sub
+
+        ''' <summary>Part of the caller's transaction: a settings page saves all of its values or none.</summary>
+        Public Shared Sub SetValue(conn As MySqlConnection, tx As MySqlTransaction, key As String, value As String)
+            Using cmd = Db.Command(conn, UpsertSql, tx, Db.P("@key", key), Db.P("@value", value))
+                cmd.ExecuteNonQuery()
+            End Using
         End Sub
 
         ''' <summary>Reads a value stored with SetSecret. Plain (legacy/hand-entered) values are returned as-is.</summary>
@@ -61,13 +71,18 @@ Namespace Core
         End Function
 
         Public Shared Sub SetSecret(key As String, value As String)
-            If String.IsNullOrEmpty(value) Then
-                SetValue(key, "")
-                Return
-            End If
-            Dim data = ProtectedData.Protect(Encoding.UTF8.GetBytes(value), Entropy, DataProtectionScope.LocalMachine)
-            SetValue(key, SecretPrefix & Convert.ToBase64String(data))
+            SetValue(key, Protect(value))
         End Sub
+
+        Public Shared Sub SetSecret(conn As MySqlConnection, tx As MySqlTransaction, key As String, value As String)
+            SetValue(conn, tx, key, Protect(value))
+        End Sub
+
+        Private Shared Function Protect(value As String) As String
+            If String.IsNullOrEmpty(value) Then Return ""
+            Return SecretPrefix & Convert.ToBase64String(
+                ProtectedData.Protect(Encoding.UTF8.GetBytes(value), Entropy, DataProtectionScope.LocalMachine))
+        End Function
 
         ''' <summary>Generates the HMAC key for report verification codes once (first run).</summary>
         Public Shared Sub EnsureReportSecret()

@@ -26,10 +26,14 @@ Namespace Modules.AddService
         Private ReadOnly _btnView As New LsButton("View receipt", ButtonVariant.Secondary)
         Private ReadOnly _lblTotal As New Label()
         Private _sales As New List(Of SaleSummary)
+        ''' <summary>The last unfiltered load reached BookingAdmin.ListLimit: older rows exist that aren't in memory.</summary>
+        Private _cut As Boolean
+        Private _loadNo As Integer
+        Private ReadOnly _searchTimer As New Timer() With {.Interval = 350}
 
         Public Sub New()
             MyBase.New("Sales", "Receipts issued in Add Service. Open one to view or reprint it.")
-            _search.Placeholder = "Search receipt no., customer or booking no."
+            _search.Placeholder = "Search receipt, customer, booking or ref. no."
             _search.FieldName = "Search sales"
             _search.Icon = LineIcon.Search
             _range.SetItems({"Today", "7 days", "30 days", "All"})
@@ -51,8 +55,15 @@ Namespace Modules.AddService
             _lblTotal.TextAlign = ContentAlignment.MiddleLeft
             Controls.AddRange({_search, _range, _btnView, _grid, _lblTotal})
 
-            AddHandler _search.TextChanged, Sub() Fill()
-            AddHandler _range.SelectedIndexChanged, Sub() ReloadQuietly()
+            AddHandler _search.TextChanged, Sub() OnSearchChanged()
+            AddHandler _searchTimer.Tick, Sub()
+                                              _searchTimer.Stop()
+                                              ReloadQuietly()
+                                          End Sub
+            AddHandler _range.SelectedIndexChanged, Sub()
+                                                        _cut = False   ' the new range is loaded whole first
+                                                        ReloadQuietly()
+                                                    End Sub
             AddHandler _grid.SelectionChanged, Sub() UpdateButtons()
             AddHandler _grid.CellDoubleClick, Sub(s, e) If e.RowIndex >= 0 Then ViewSelected()
             AddHandler _grid.KeyDown, Sub(s, e)
@@ -74,15 +85,33 @@ Namespace Modules.AddService
 
         Public Overrides Async Function ReloadAsync() As Task
             Dim range = Ranges(Math.Max(0, _range.SelectedIndex))
-            Dim data = Await RunAsync(Function() Billing.ListSales(range), "Loading sales")
-            If data Is Nothing Then Return
+            _loadNo += 1
+            Dim loadNo = _loadNo
+            Dim search = If(_cut, _search.Text.Trim(), "")
+            Dim data = Await RunAsync(Function() Billing.ListSales(range, search), "Loading sales")
+            ' A newer load (another filter, more typing) is on its way: these rows would be the wrong ones.
+            If data Is Nothing OrElse loadNo <> _loadNo OrElse IsDisposed Then Return
             _sales = data
+            If search.Length = 0 Then
+                _cut = data.Count >= BookingAdmin.ListLimit
+                If _cut AndAlso _search.Text.Trim().Length > 0 Then _searchTimer.Start()   ' look past the loaded rows too
+            End If
             Fill()
         End Function
 
         Private Async Sub ReloadQuietly()
             If Not IsHandleCreated Then Return
             Await ReloadAsync()
+        End Sub
+
+        ''' <summary>
+        ''' Typing filters the rows on screen. When the list was cut at ListLimit, the match may be among the rows that
+        ''' weren't loaded, so the search is also sent to the database once the typing pauses.
+        ''' </summary>
+        Private Sub OnSearchChanged()
+            Fill()
+            _searchTimer.Stop()
+            If _cut Then _searchTimer.Start()
         End Sub
 
         Private Sub Fill(Optional selectId As Integer = 0)
@@ -92,9 +121,10 @@ Namespace Modules.AddService
             Dim shown = 0
             Dim collected = 0D
             For Each s In _sales
-                If q.Length > 0 AndAlso Not (Display.Has(s.ReceiptNo, q) OrElse Display.Has(s.CustomerName, q) OrElse Display.Has(s.BookingNo, q)) Then Continue For
+                If q.Length > 0 AndAlso Not (Display.Has(s.ReceiptNo, q) OrElse Display.Has(s.CustomerName, q) OrElse Display.Has(s.BookingNo, q) OrElse Display.Has(s.ReferenceNo, q)) Then Continue For
                 Dim i = _grid.Rows.Add(s.ReceiptNo, Display.Stamp(s.CreatedAt), s.CustomerName, s.PaymentMethod, Money.Format(s.BalanceDue), s.CashierName, s.Status)
                 _grid.Rows(i).Tag = s
+                If s.ReferenceNo.Length > 0 Then _grid.Rows(i).Cells("method").ToolTipText = PaymentMethods.Describe(s.PaymentMethod, s.ReferenceNo)
                 ' Small windows hide the Status column; old voided receipts then read lighter with "Voided" as the amount.
                 If s.Status <> "Completed" Then
                     _grid.Rows(i).DefaultCellStyle.ForeColor = Theme.Silver
@@ -105,7 +135,8 @@ Namespace Modules.AddService
             Next
             If keepId <> 0 Then _grid.SelectWhere(Function(t) DirectCast(t, SaleSummary).Id = keepId)
             _grid.EmptyText = If(q.Length > 0, "No receipts match your search.", "No sales in this period yet.")
-            _lblTotal.Text = If(shown = 0, "", $"{shown} receipt{If(shown = 1, "", "s")}  ·  {Money.Format(collected)} collected")
+            _lblTotal.Text = If(shown = 0, "", $"{shown} receipt{If(shown = 1, "", "s")}  ·  {Money.Format(collected)} collected" &
+                              If(_cut AndAlso q.Length = 0, $"  ·  newest {BookingAdmin.ListLimit:N0} only, search to find older ones", ""))
             UpdateButtons()
         End Sub
 
@@ -146,6 +177,11 @@ Namespace Modules.AddService
             End Using
             Await ReloadAsync()
             Fill(id)
+        End Sub
+
+        Protected Overrides Sub Dispose(disposing As Boolean)
+            If disposing Then _searchTimer.Dispose()
+            MyBase.Dispose(disposing)
         End Sub
 
     End Class

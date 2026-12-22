@@ -103,17 +103,7 @@ Namespace Core
             If Not result.Ok Then Return result
 
             Dim before = LoadStudio()
-            Dim newLogo = ApplyImage(logoSource, before.LogoPath, "logo", 600, 600)
-            Dim newSignature = ApplyImage(signatureSource, before.SignaturePath, "signature", 600, 240)
-
-            AppSettings.SetValue(AppSettings.BusinessName, name)
-            AppSettings.SetValue(AppSettings.Address, address)
-            AppSettings.SetValue(AppSettings.Contact, contact)
-            AppSettings.SetValue(AppSettings.LogoPath, newLogo)
-            AppSettings.SetValue(AppSettings.SignaturePath, newSignature)
             Dim oldRate = Billing.CurrentTaxRate()
-            AppSettings.SetValue(AppSettings.TaxRate, taxRate.ToString("0.00", CultureInfo.InvariantCulture))
-
             Dim changes As New List(Of String)
             If oldRate <> taxRate Then changes.Add($"tax rate {Billing.FormatRate(oldRate)} -> {Billing.FormatRate(taxRate)}")
             If before.BusinessName <> name Then changes.Add($"name '{before.BusinessName}' -> '{name}'")
@@ -125,7 +115,31 @@ Namespace Core
                 Dim drawn = signatureSource.Length > 0 AndAlso Path.GetFileName(signatureSource).StartsWith("signature-drawn-", StringComparison.OrdinalIgnoreCase)
                 changes.Add(If(signatureSource.Length = 0, "signature removed", If(drawn, "e-signature drawn on screen", "signature replaced")))
             End If
-            If changes.Count > 0 Then AuditLog.Write(AuditActions.StudioUpdate, "settings", Nothing, String.Join("; ", changes))
+
+            ' New pictures are written first, the settings and the audit entry follow in one transaction, and the old
+            ' pictures are deleted last: a failure on the way leaves the studio exactly as it was.
+            Dim newLogo = before.LogoPath
+            Dim newSignature = before.SignaturePath
+            Try
+                newLogo = ImportImage(logoSource, before.LogoPath, "logo", 600, 600)
+                newSignature = ImportImage(signatureSource, before.SignaturePath, "signature", 600, 240)
+                Db.InTransaction(
+                    Sub(conn, tx)
+                        AppSettings.SetValue(conn, tx, AppSettings.BusinessName, name)
+                        AppSettings.SetValue(conn, tx, AppSettings.Address, address)
+                        AppSettings.SetValue(conn, tx, AppSettings.Contact, contact)
+                        AppSettings.SetValue(conn, tx, AppSettings.LogoPath, newLogo)
+                        AppSettings.SetValue(conn, tx, AppSettings.SignaturePath, newSignature)
+                        AppSettings.SetValue(conn, tx, AppSettings.TaxRate, taxRate.ToString("0.00", CultureInfo.InvariantCulture))
+                        If changes.Count > 0 Then AuditLog.Write(conn, tx, AuditActions.StudioUpdate, "settings", Nothing, String.Join("; ", changes))
+                    End Sub)
+            Catch
+                If newLogo <> before.LogoPath Then DeleteBrandingFile(newLogo)
+                If newSignature <> before.SignaturePath Then DeleteBrandingFile(newSignature)
+                Throw
+            End Try
+            If newLogo <> before.LogoPath Then DeleteBrandingFile(before.LogoPath)
+            If newSignature <> before.SignaturePath Then DeleteBrandingFile(before.SignaturePath)
             Return AdminResult.Success()
         End Function
 
@@ -155,12 +169,12 @@ Namespace Core
         End Function
 
         ''' <summary>Returns the path to store: unchanged, "" (removed), or the newly imported file.</summary>
-        Private Shared Function ApplyImage(source As String, currentPath As String, prefix As String, maxW As Integer, maxH As Integer) As String
+        Private Shared Function ImportImage(source As String, currentPath As String, prefix As String, maxW As Integer, maxH As Integer) As String
             If source Is Nothing Then Return currentPath
             Dim result = ""
             If source.Length > 0 Then
                 Directory.CreateDirectory(BrandingFolder)
-                result = Path.Combine(BrandingFolder, $"{prefix}-{DateTime.Now:yyyyMMddHHmmss}.png")
+                result = Path.Combine(BrandingFolder, $"{prefix}-{DateTime.Now:yyyyMMddHHmmssfff}.png")
                 Using src = LoadImageCopy(source)
                     Dim scale = Math.Min(1.0, Math.Min(maxW / CDbl(src.Width), maxH / CDbl(src.Height)))
                     Dim w = Math.Max(1, CInt(src.Width * scale))
@@ -175,17 +189,19 @@ Namespace Core
                     End Using
                 End Using
             End If
-            ' Remove the old copy (only files we own in the branding folder).
-            If Not String.IsNullOrEmpty(currentPath) AndAlso currentPath <> result AndAlso
-               currentPath.StartsWith(BrandingFolder, StringComparison.OrdinalIgnoreCase) Then
-                Try
-                    File.Delete(currentPath)
-                Catch ex As IOException
-                    AppLog.Write(ex, "Removing old branding image")
-                End Try
-            End If
             Return result
         End Function
+
+        ''' <summary>Deletes a picture this app stored (only files in the branding folder). A leftover file is harmless: logged only.</summary>
+        Private Shared Sub DeleteBrandingFile(filePath As String)
+            If String.IsNullOrEmpty(filePath) OrElse
+               Not filePath.StartsWith(BrandingFolder & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) Then Return
+            Try
+                File.Delete(filePath)
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                AppLog.Write(ex, "Removing a branding image")
+            End Try
+        End Sub
 
         ''' <summary>Loads a picture without keeping the file locked (so it can be replaced or deleted later).</summary>
         Public Shared Function LoadImageCopy(path As String) As Image
@@ -231,14 +247,17 @@ Namespace Core
             If String.IsNullOrEmpty(newPassword) AndAlso Not hasStored Then result.AddError("password", "Enter the 16-letter Gmail App Password.")
             If Not result.Ok Then Return result
 
-            AppSettings.SetValue(AppSettings.SmtpHost, host)
-            AppSettings.SetValue(AppSettings.SmtpPort, port.ToString())
-            AppSettings.SetValue(AppSettings.SmtpEnableSsl, If(useSsl, "true", "false"))
-            AppSettings.SetValue(AppSettings.SmtpUser, user)
-            AppSettings.SetValue(AppSettings.SmtpFromName, fromName)
-            If Not String.IsNullOrEmpty(newPassword) Then AppSettings.SetSecret(AppSettings.SmtpPassword, newPassword.Trim())
-            AuditLog.Write(AuditActions.EmailSettingsUpdate, "settings", Nothing,
-                           $"SMTP {host}:{port}, sender {user}" & If(String.IsNullOrEmpty(newPassword), "", "; app password replaced"))
+            Db.InTransaction(
+                Sub(conn, tx)
+                    AppSettings.SetValue(conn, tx, AppSettings.SmtpHost, host)
+                    AppSettings.SetValue(conn, tx, AppSettings.SmtpPort, port.ToString())
+                    AppSettings.SetValue(conn, tx, AppSettings.SmtpEnableSsl, If(useSsl, "true", "false"))
+                    AppSettings.SetValue(conn, tx, AppSettings.SmtpUser, user)
+                    AppSettings.SetValue(conn, tx, AppSettings.SmtpFromName, fromName)
+                    If Not String.IsNullOrEmpty(newPassword) Then AppSettings.SetSecret(conn, tx, AppSettings.SmtpPassword, newPassword.Trim())
+                    AuditLog.Write(conn, tx, AuditActions.EmailSettingsUpdate, "settings", Nothing,
+                                   $"SMTP {host}:{port}, sender {user}" & If(String.IsNullOrEmpty(newPassword), "", "; app password replaced"))
+                End Sub)
             Return AdminResult.Success()
         End Function
 
